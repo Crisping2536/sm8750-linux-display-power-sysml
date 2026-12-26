@@ -1,6 +1,6 @@
 {
   "name": "sm8750-linux-display-power-sysml",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "usage": [
     {
       "resource": "https://www.omg.org/spec/KerML/20250201/Data-Type-Library.kpar",

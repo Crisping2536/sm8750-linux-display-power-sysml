@@ -2,21 +2,27 @@
 
 基于 **INCOSE Systems Engineering Handbook 5th Edition / ISO/IEC/IEEE 15288** 方法论，使用 **SysML v2 (`spec42`)** 对 OnePlus Pad 2 Pro（`OPD2413`，高通 `SM8750`）**Ubuntu 26.04 LTS ARM64（主线内核 `7.4.0-rc2-erhai-dev` + `drm/msm` DPU 12.0 + KWin Wayland + `erhai-*` 守护进程）** 的显示电源管理系统进行实测建模。
 
-本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**，用于直接对比 Linux 主线与 Android SDE 显示电源系统的架构相似度、能力差距与 P0–P3 移植路线图。
+本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
+
+## v0.2.0 实机更新（P0-a RAM-boot 遥测基线）
+
+在 `Crisping2536/linux-sm8750` 分支 `display/erhai-xn242-dfps-7modes`（`c55e0efd5068`）完成非破坏性 RAM-boot 实机验证（亮度 70%/1433，放电态）：
+- **6 档（`120/90/60/50/48/30 Hz`）全部 `0 underrun` 点亮**，整机最低放电功耗由 `0.906 W`（120 Hz）降至 `0.169 W`（30 Hz）；
+- **100% 实机证实 `dpu_plane.c:140` `vtotal*fps` 缺陷**：Family A（`120/60/30 Hz`）`qnm_mdp` `avg_bw` 全锁死 **`5,977,055 kBps`**，Family B（`90/50/48 Hz`）为 **`4,182,589 kBps`**（-30.02%），但全 6 档 DDR 仍钉在 **`1708 MHz`**（占比 `68.6%–98.8%`）→ 直接驱动 **P0-b**（分离 `avg_bw` / `peak_bw`）；
+- **144 Hz 裁剪根因**：Android 采用 **4-LM Quad-Pipe**（120/144 Hz 落入 `337 MHz` SVS，上限 `660 MHz` TURBO），Linux 主线 2-LM 下 144 Hz 需 `~635.96 MHz > 575 MHz`（`NOM_L1`）被 `dpu_crtc_mode_valid` 裁为 `MODE_CLOCK_HIGH`。
 
 ## 模型结构
 
 | 文件 | Package | 系统工程视图与内容 |
 | :--- | :--- | :--- |
 | `model/01_context_opscon.sysml` | `LinuxDisplayPowerContext` | 系统上下文边界（SoI vs 外部环境）、利益相关者与 4 类实测运行场景 |
-| `model/02_requirements.sysml` | `LinuxDisplayPowerRequirements` | 与 Android 1:1 对齐的 R1–R5 及四层子系统需求、当前实测基线与差距标注 |
-| `model/03_architecture_icd.sysml` | `LinuxDisplayPowerArchitecture` | 与 Android 同构的四层架构、5 组共轭端口（ICD）互联拓扑与 `satisfy` 分配矩阵 |
-| `model/04_behavior_power_flows.sysml` | `LinuxDisplayPowerBehavior` | 当前主线显示功耗状态机（含不可达的低刷/温控降刷态）与 4 条实测动作流 |
-| `model/05_comparison_porting_map.sysml` | `LinuxAndroidSimilarityAndPortingMap` | Android vs Linux 四层相似度评分矩阵与 P0–P3 移植工作包定义 |
+| `model/02_requirements.sysml` | `LinuxDisplayPowerRequirements` | 与 Android 1:1 对齐的 R1–R5 及四层子系统需求、P0-a 实测基线与差距标注 |
+| `model/03_architecture_icd.sysml` | `LinuxDisplayPowerArchitecture` | 与 Android 同构的四层架构（含 2-LM vs 4-LM 与 `vtotal*fps` 缺陷属性）、5 组共轭端口与 `satisfy` 矩阵 |
+| `model/04_behavior_power_flows.sysml` | `LinuxDisplayPowerBehavior` | 当前主线显示功耗状态机与 4 条实测动作流 |
+| `model/05_comparison_porting_map.sysml` | `LinuxAndroidSimilarityAndPortingMap` | P0-a 6 档实机遥测模型、四层相似度评分矩阵与原子化 `P0-a/b/c/opt` + `P1–P3` 移植路线图 |
 
 ## 验证与查看
 
 ```bash
 spec42 check model --warnings-as-errors
-spec42 diagram list model
 ```

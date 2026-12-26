@@ -3,13 +3,8 @@ package LinuxDisplayPowerArchitecture {
      * Module 3: Four-Layer Logical & Physical Architecture, Typed Conjugated Ports (ICD)
      * and Requirement Allocation (satisfy) — Mainline Linux (7.4.0-rc2-erhai-dev drm/msm + KWin Wayland).
      *
-     * 与 Android 模型 (sm8750-display-power-sysml::DisplayPowerArchitectureAndICD) 保持严格 1:1 同构：
-     *   Layer 1 (PanelHardwareLayer)       : 完全相同的物理面板 XN242 Video Mode LCD + KTZ8868 Backlight
-     *   Layer 2 (UserspacePolicyLayer)     : KWin Wayland + Firefox/Iris VA-API + erhai-kded + erhai-thermal + tablet-power-guard
-     *   Layer 3 (KernelDisplayDriverLayer) : 主线 drm/msm (dpu_encoder_phys_vid + dpu_core_perf + DPU12 + DualDSI + panel-novatek-nt36536)
-     *   Layer 4 (SocPowerInterconnectLayer): 主线 qcom ICC/RPMh + MDSS GDSC + LPDDR5X Controller (qcom_stats)
-     *
-     * 5 组共轭端口名称与流向与 Android 模型完全一致，便于工具视图直接左右对照。
+     * v0.2.0 同步 P0-a 实机发现：补充 2-LM vs Android 4-LM 拓扑差距、575 MHz NOM_L1 封顶裁剪 144 Hz、
+     * 以及 dpu_plane.c vtotal*fps 缺陷导致 30/60/120 Hz 全锁 5,977,055 kBps 的实测属性。
      */
 
     private import ScalarValues::*;
@@ -26,7 +21,7 @@ package LinuxDisplayPowerArchitecture {
     }
 
     item def RefreshRateAndPowerDirective {
-        doc /* DRM modeset（仅 120/90 Hz）与 DPMS on/off 指令（当前不含无缝 DFPS 与 CABC 指令） */
+        doc /* DRM modeset（日常 120/90 Hz；P0-a 实机 6 档 120/90/60/50/48/30 Hz）与 DPMS on/off 指令 */
     }
 
     item def DsiVideoDscStream {
@@ -42,11 +37,11 @@ package LinuxDisplayPowerArchitecture {
     }
 
     item def DpuClockVote {
-        doc /* disp_cc_mdss_mdp_clk（120 Hz 实测 575 MHz）与 DSI Byte/Pixel 时钟投票 */
+        doc /* disp_cc_mdss_mdp_clk（2-LM 全 6 档实测均 575 MHz，上限 575 MHz NOM_L1，对比 Android 4-LM 337 MHz SVS） */
     }
 
     item def IccBandwidthVote {
-        doc /* 向 qnm_mdp@1780000 -> qnm_mnoc_hf -> llcc_mc -> ebi 提交的带宽投票（120 Hz 实测 5977055 kB/s） */
+        doc /* 向 qnm_mdp@1780000 提交的带宽投票（P0-a 实测 Family A=5,977,055 kBps, Family B=4,182,589 kBps, peak=800,000 kBps） */
     }
 
     item def GdscPowerRequest {
@@ -54,7 +49,7 @@ package LinuxDisplayPowerArchitecture {
     }
 
     item def DdrOppControlSignal {
-        doc /* RPMh 聚合后下发至 LPDDR5X 的频点控制（亮屏 >= 1708 MHz，s2idle 进入 LPM 0xd4） */
+        doc /* RPMh 聚合后下发至 LPDDR5X 的频点控制（P0-a 全 6 档亮屏 1708 MHz 占 68.6%-98.8%，s2idle 进入 LPM 0xd4） */
     }
 
     /* ==================== Typed Ports (与 Android 5 组共轭端口 1:1 对齐) ==================== */
@@ -98,8 +93,9 @@ package LinuxDisplayPowerArchitecture {
     }
 
     part def StaticDisplayModeControl {
-        doc /* KScreen / KWin 刷新率控制（对应 Android DisplayModeDirector）：仅支持手动切 120/90 Hz，Vrr: incapable，无空闲/视频自动降刷 */
-        attribute supportedRatesHz : String = "120,90";
+        doc /* KScreen / KWin 刷新率控制（对应 Android DisplayModeDirector）：P0-a 暴露 6 档手动切换，Vrr: incapable，无空闲/视频自动降刷 */
+        attribute dailyRatesHz : String = "120,90";
+        attribute p0aExposedRatesHz : String = "120,90,60,50,48,30";
         attribute autoDfpsEnabled : Boolean = false;
     }
 
@@ -125,16 +121,20 @@ package LinuxDisplayPowerArchitecture {
 
     part def DpuEncoderPhysVid {
         doc /* 主线 drm/msm Video Mode 编码器（dpu_encoder_phys_vid，与 SDE sde_encoder_phys_vid 同源）：支持标准 modeset 与 VBlank，尚未支持无黑屏 Porch DFPS */
-        attribute dfpsMechanism : String = "none (full modeset only)";
+        attribute dfpsMechanism : String = "none (full modeset only; P0-c target)";
         attribute cestaHwSleepDisabled : Boolean = true;
         port fromUserspace : ~UserspaceToDriverPort;
         port toPower : PowerVotePort;
     }
 
     part def DpuCorePerfAndDpu12 {
-        doc /* 主线 DPU 12.0 (0xc0000000) 与 dpu_core_perf：120 Hz 时 mdp_clk=575 MHz、qnm_mdp=5977055 kB/s；缺 UIDLE 与 LLCC 动态配额更新 */
+        doc /* 主线 DPU 12.0 (2-LM/2-DSC) 与 dpu_core_perf：mdp_opp_table 封顶 575 MHz 致 144 Hz (635.96 MHz) 被裁；dpu_plane.c vtotal*fps 缺陷锁死 Family A avg_bw=5.98 GB/s */
         attribute dpuHardwareRev : String = "DPU12 (0xc0000000)";
+        attribute displayTopology : String = "2-LM / 2-DSC / 2-INTF (no 4-LM Quad-Pipe)";
         attribute measuredMdpClkHz : Integer = 575000000;
+        attribute mdpMaxOppMHz : Integer = 575;
+        attribute mode144HzStatus : String = "Filtered by dpu_crtc_mode_valid (MODE_CLOCK_HIGH: 635.96 > 575 MHz)";
+        attribute bwFormulaDefect : String = "dpu_plane.c:140 uses vtotal*fps for avg_bw (P0-b target)";
         attribute uidleSupported : Boolean = false;
         attribute llccPerfUpdateSupported : Boolean = false;
     }
@@ -146,7 +146,7 @@ package LinuxDisplayPowerArchitecture {
     }
 
     part def PanelNt36536Driver {
-        doc /* 主线面板驱动 panel-novatek-nt36536（compatible: csot,xn242 / novatek,nt36536）：已注册 120/90 Hz 与 KTZ8868 背光，未注册 60/50/48/30/144 Hz 与 CABC */
+        doc /* 主线面板驱动 panel-novatek-nt36536（csot,xn242）：P0-a 分支 c55e0efd5068 已补全 7 档并实机 0 underrun 验证 6 档；暂未暴露 CABC */
         port toBacklight : BacklightControlPort;
     }
 
@@ -187,7 +187,7 @@ package LinuxDisplayPowerArchitecture {
     /* ==================== Layer 4: SoC Power & Interconnect ==================== */
 
     part def IccAndRpmhVoter {
-        doc /* 主线 qcom ICC (qnm_mdp -> qnm_mnoc_hf -> llcc_mc -> ebi) 与 RPMh 投票聚合器：亮屏恒定 5.98 GB/s */
+        doc /* 主线 qcom ICC (qnm_mdp -> qnm_mnoc_hf -> llcc_mc -> ebi) 与 RPMh 投票聚合器：P0-a 实测 5.98 / 4.18 GB/s 均未击穿 1708 MHz 地板 */
         port fromDriver : ~PowerVotePort;
         port toDdr : RpmhToDdrPort;
     }
@@ -197,7 +197,7 @@ package LinuxDisplayPowerArchitecture {
     }
 
     part def Lpddr5xController {
-        doc /* LPDDR5X 内存控制器（qcom_stats/ddr_stats 实测：亮屏 1708 MHz 占 72.7%，547/1353/1555 MHz 为 0；s2idle 达 99.97% 0xd4） */
+        doc /* LPDDR5X 内存控制器（P0-a 实测全 6 档亮屏 1708 MHz 占比 68.6%-98.8%；s2idle 达 99.97% 0xd4） */
         port fromRpmh : ~RpmhToDdrPort;
     }
 

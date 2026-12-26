@@ -2,9 +2,10 @@ package LinuxDisplayPowerRequirements {
     doc /*
      * Module 2: Requirements & Measured Current Baseline (MOP / TPM) — Ubuntu Mainline Linux.
      *
-     * 与 Android 模型 (sm8750-display-power-sysml::DisplayPowerRequirements) 使用完全一致的
-     * 顶层需求（R1–R5）与四层子系统需求编号（SR_PANEL_01..04, SR_POLICY_01..03, SR_DRV_01..04, SR_POWER_01..03），
-     * 并用 currentStatus ("Satisfied" / "Partial" / "Gap") 精确标明当前 7.4.0-rc2-erhai-dev 实测达成度。
+     * v0.2.0 同步 P0-a 实机 RAM-boot 验证结果（Crisping2536/linux-sm8750 display/erhai-xn242-dfps-7modes @ c55e0efd5068）：
+     *   - 6 档模式（120/90/60/50/48/30 Hz）全部 0 underrun 点亮；
+     *   - 144 Hz 因主线 2-LM (需 635.96 MHz) > mdp_opp_table 封顶 575 MHz (NOM_L1) 被 dpu_crtc_mode_valid 裁为 MODE_CLOCK_HIGH；
+     *   - 实机 100% 证实 dpu_plane.c vtotal*fps 缺陷：Family A 120/60/30 Hz 全锁定 5,977,055 kBps，Family B 90/50/48 Hz 4,182,589 kBps，全 6 档 DDR 仍钉在 1708 MHz (68.6%-98.8%)。
      */
 
     private import ScalarValues::*;
@@ -13,13 +14,13 @@ package LinuxDisplayPowerRequirements {
     /* ==================== 1. Top-Level System Requirements (与 Android R1–R5 对齐) ==================== */
 
     requirement def R1_SeamlessMultiRateVideoDfps {
-        doc /* R1 [Gap]：目标 7 档（144/120/90/60/50/48/30 Hz）无黑屏 Porch DFPS；当前 Linux 仅支持 120/90 Hz 固定模式且 Vrr: incapable。 */
-        attribute currentStatus : String = "Gap";
+        doc /* R1 [Partial]：P0-a 已实机跑通 6 档（120/90/60/50/48/30 Hz, 0 underrun），但 144 Hz 被 2-LM 575 MHz 上限裁剪且切频仍需完整 modeset（待 P0-c）。 */
+        attribute currentStatus : String = "Partial (P0-a: 6/7 modes, full modeset)";
     }
 
     requirement def R2_DynamicDpuBandwidthAndClockScaling {
-        doc /* R2 [Partial]：drm/msm 具备 dpu_core_perf_crtc_update，但因固定 120 Hz 扫屏，qnm_mdp 持续投票 5.98 GB/s 导致 DDR 死锁 1708 MHz。 */
-        attribute currentStatus : String = "Partial";
+        doc /* R2 [Gap]：P0-a 实机证实 dpu_plane.c:140 使用 vtotal*fps 算 avg_bw，致 30/60/120 Hz 全锁 5,977,055 kBps，全 6 档 DDR 仍钉在 1708 MHz（待 P0-b）。 */
+        attribute currentStatus : String = "Gap (P0-b target)";
     }
 
     requirement def R3_ZeroCopyVideoOverlayPath {
@@ -37,7 +38,7 @@ package LinuxDisplayPowerRequirements {
         attribute currentStatus : String = "Satisfied";
     }
 
-    /* ==================== 2. Subsystem Requirements (Measured Linux Baseline) ==================== */
+    /* ==================== 2. Subsystem Requirements (Measured Linux Baseline + P0-a) ==================== */
 
     package SR_PANEL_Baseline {
         requirement def SR_PANEL_01_DualDsiVideoModeDsc {
@@ -51,13 +52,13 @@ package LinuxDisplayPowerRequirements {
         }
 
         requirement def SR_PANEL_02_ConstantBitclkHvPorchDfps {
-            doc /* SR-PANEL-02 [Gap]：当前 panel 驱动仅注册 120 Hz 与 90 Hz 两档模式，缺失 60/50/48/30/144 Hz 时序及无闪烁 VFP 切换。 */
-            attribute currentStatus : String = "Gap";
-            attribute currentModeCount : Integer = 2;
+            doc /* SR-PANEL-02 [Partial]：日常基线 2 档（120/90 Hz）；P0-a 分支 c55e0efd5068 已补全 7 档并实机验证 6 档 0 underrun（144 Hz 被 DPU 575 MHz 封顶过滤）。 */
+            attribute currentStatus : String = "Partial (P0-a verified 6/7 modes)";
+            attribute dailyModeCount : Integer = 2;
+            attribute p0aVerifiedModeCount : Integer = 6;
             attribute targetModeCount : Integer = 7;
-            attribute minCurrentHz : Integer = 90;
-            attribute maxCurrentHz : Integer = 120;
-            require constraint { currentModeCount < targetModeCount }
+            attribute p0aCommit : String = "c55e0efd5068";
+            require constraint { p0aVerifiedModeCount == 6 and targetModeCount == 7 }
         }
 
         requirement def SR_PANEL_03_ExternalKtz8868Backlight {
@@ -77,7 +78,7 @@ package LinuxDisplayPowerRequirements {
 
     package SR_POLICY_Baseline {
         requirement def SR_POLICY_01_ContentAndTouchRateArbitration {
-            doc /* SR-POLICY-01 [Gap]：KWin Wayland 当前无触控空闲降刷与视频帧率自动匹配策略，恒定 120 Hz（需人工切 90 Hz）。 */
+            doc /* SR-POLICY-01 [Gap]：KWin Wayland 当前无触控空闲降刷与视频帧率自动匹配策略，Vrr: incapable。 */
             attribute currentStatus : String = "Gap";
             attribute activeRefreshHz : Integer = 120;
             attribute vrrCapable : Boolean = false;
@@ -102,17 +103,21 @@ package LinuxDisplayPowerRequirements {
 
     package SR_DRV_Baseline {
         requirement def SR_DRV_01_ImmediateHvPorchUpdate {
-            doc /* SR-DRV-01 [Gap]：主线 dpu_encoder_phys_vid 尚不支持类似 SDE dfps_immediate_porch_mode_both_hv_porch 的无 modeset VFP 原子更新。 */
+            doc /* SR-DRV-01 [Gap]：主线 dpu_encoder_phys_vid 尚不支持类似 SDE dfps_immediate_porch_mode_both_hv_porch 的无 modeset VFP 原子更新（P0-c 目标）。 */
             attribute currentStatus : String = "Gap";
         }
 
         requirement def SR_DRV_02_DynamicCorePerfBwAndClk {
-            doc /* SR-DRV-02 [Partial]：dpu_core_perf_crtc_update 已工作（120 Hz 时 mdp_clk = 575 MHz），但缺少 UIDLE 与 LLCC 动态配额更新。 */
+            doc /* SR-DRV-02 [Partial]：主线 2-LM 拓扑 + 575 MHz (NOM_L1) 上限致 120 Hz 跑 575 MHz（Android 4-LM 仅 337 MHz SVS）且 144 Hz (需 635.96 MHz) 被裁；dpu_plane.c vtotal*fps 锁死 avg_bw。 */
             attribute currentStatus : String = "Partial";
+            attribute displayTopology : String = "2-LM / 2-DSC / 2-INTF";
             attribute measuredMdpClkHz : Integer = 575000000;
+            attribute mdpMaxOppMHz : Integer = 575;
+            attribute required144HzClkMHz : Real = 635.96;
+            attribute vtotalFpsAvgBwDefect : Boolean = true;
             attribute uidleSupported : Boolean = false;
             attribute llccPerfUpdateSupported : Boolean = false;
-            require constraint { measuredMdpClkHz == 575000000 }
+            require constraint { measuredMdpClkHz == 575000000 and mdpMaxOppMHz == 575 }
         }
 
         requirement def SR_DRV_03_CestaHwSleepDisabledGuard {
@@ -130,11 +135,13 @@ package LinuxDisplayPowerRequirements {
 
     package SR_POWER_Baseline {
         requirement def SR_POWER_01_ScaledIccBwByRefreshRate {
-            doc /* SR-POWER-01 [Gap]：亮屏固定 120 Hz 导致 qnm_mdp 恒定投票 5977055 kB/s，DDR 100% 托底 >= 1708 MHz（547/1353/1555 MHz 全为 0 ticks）。 */
-            attribute currentStatus : String = "Gap";
-            attribute measuredMdpBwKbps : Integer = 5977055;
+            doc /* SR-POWER-01 [Gap]：P0-a 实测 Family A (120/60/30 Hz) 均锁 5,977,055 kBps，Family B (90/50/48 Hz) 为 4,182,589 kBps (-30.02%)，全 6 档 DDR 仍钉在 1708 MHz (68.6%-98.8%)。 */
+            attribute currentStatus : String = "Gap (P0-b target)";
+            attribute familyAAvgBwKbps : Integer = 5977055;
+            attribute familyBAvgBwKbps : Integer = 4182589;
+            attribute measuredPeakBwKbps : Integer = 800000;
             attribute measuredActiveDdrFloorMHz : Integer = 1708;
-            require constraint { measuredMdpBwKbps == 5977055 and measuredActiveDdrFloorMHz == 1708 }
+            require constraint { familyAAvgBwKbps == 5977055 and familyBAvgBwKbps == 4182589 and measuredActiveDdrFloorMHz == 1708 }
         }
 
         requirement def SR_POWER_02_BlankZeroBwAndGdscCollapse {
@@ -155,7 +162,7 @@ package LinuxDisplayPowerRequirements {
     /* ==================== Spec42 Views ==================== */
 
     view requirementsOverview : GeneralView {
-        doc /* Linux 主线显示电源需求对齐与当前实测状态总览图 */
+        doc /* Linux 主线显示电源需求对齐与 P0-a 实测状态总览图 */
         expose LinuxDisplayPowerRequirements::**;
     }
 }

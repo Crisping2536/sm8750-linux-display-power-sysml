@@ -1,16 +1,90 @@
 package LinuxAndroidSimilarityAndPortingMap {
     doc /*
-     * Module 5: Cross-Stack Similarity Assessment & Prioritized Porting Roadmap
-     *           (Android ColorOS 16 / QTI SDE vs Ubuntu 26.04 Mainline drm/msm on OPD2413).
+     * Module 5: Cross-Stack Similarity Assessment, P0-a Verified Hardware Telemetry Baseline,
+     *           and Atomized Porting Roadmap (P0-a / P0-b / P0-c / P0-opt / P1–P3).
      *
-     * 基于两份同构模型与平板实测数据，按四层架构量化对比 Android 与 Linux 显示电源系统的相似程度，
-     * 并拆解 P0–P3 移植工作包（每项均对应 Android 伴生模型 05_porting_modules.sysml 的实测参考模块）。
+     * v0.2.0 同步 P0-a 实机 RAM-boot 验证数据（7.4.0-rc2-erhai-p0a-dfps+, commit c55e0efd5068，亮度 70%/1433 放电态）：
+     *   - 6 档（120/90/60/50/48/30 Hz）全 0 underrun，整机最低放电功耗由 0.906 W (120Hz) 降至 0.169 W (30Hz)；
+     *   - 100% 实机证实 dpu_plane.c:140 vtotal*fps 锁死 Family A 5,977,055 kBps；
+     *   - 100% 定位 144 Hz 被裁根因：Android 4-LM Quad-Pipe (337 MHz SVS) + 660 MHz TURBO vs Linux 2-LM (需 635.96 MHz) + 575 MHz NOM_L1 封顶。
      */
 
     private import ScalarValues::*;
     private import StandardViewDefinitions::*;
 
-    /* ==================== 1. Layer-by-Layer Similarity Scorecard ==================== */
+    /* ==================== 1. P0-a Verified Telemetry Baseline (Real Hardware) ==================== */
+
+    part def RefreshRateTelemetrySample {
+        doc /* P0-a 实机单档位 5 秒遥测采样记录（亮度 70% / 1433，放电状态） */
+        attribute fpsHz : Integer;
+        attribute porchFamily : String;
+        attribute underrunCount : Integer = 0;
+        attribute mdpClkMHz : Integer = 575;
+        attribute qnmMdpAvgBwKbps : Integer;
+        attribute qnmMdpPeakBwKbps : Integer = 800000;
+        attribute ddr1708ResidencyPct : Real;
+        attribute avgPowerW : Real;
+        attribute minPowerW : Real;
+    }
+
+    part def P0aVerifiedTelemetryBaseline {
+        doc /* P0-a RAM-boot (7.4.0-rc2-erhai-p0a-dfps+ @ c55e0efd5068) 6 档实机遥测与 144 Hz 过滤诊断 */
+        attribute kernelBranch : String = "Crisping2536/linux-sm8750 display/erhai-xn242-dfps-7modes";
+        attribute commitSha : String = "c55e0efd5068";
+        attribute brightnessLevel : Integer = 1433;
+        attribute mode144HzDiagnosis : String = "Filtered by dpu_crtc_mode_valid (MODE_CLOCK_HIGH): 2-LM requires 635.96 MHz > 575 MHz NOM_L1 cap (Android 4-LM requires 318 MHz -> 337 MHz SVS, max 660 MHz TURBO)";
+
+        part sample120Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 120;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 5977055;
+            attribute :>> ddr1708ResidencyPct = 68.6;
+            attribute :>> avgPowerW = 1.651;
+            attribute :>> minPowerW = 0.906;
+        }
+        part sample90Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 90;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 4182589;
+            attribute :>> ddr1708ResidencyPct = 75.0;
+            attribute :>> avgPowerW = 1.428;
+            attribute :>> minPowerW = 0.895;
+        }
+        part sample60Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 60;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 5977055;
+            attribute :>> ddr1708ResidencyPct = 82.6;
+            attribute :>> avgPowerW = 1.057;
+            attribute :>> minPowerW = 0.353;
+        }
+        part sample50Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 50;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 4182589;
+            attribute :>> ddr1708ResidencyPct = 98.3;
+            attribute :>> avgPowerW = 0.423;
+            attribute :>> minPowerW = 0.179;
+        }
+        part sample48Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 48;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 4182589;
+            attribute :>> ddr1708ResidencyPct = 98.8;
+            attribute :>> avgPowerW = 0.863;
+            attribute :>> minPowerW = 0.494;
+        }
+        part sample30Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 30;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 5977055;
+            attribute :>> ddr1708ResidencyPct = 96.6;
+            attribute :>> avgPowerW = 0.530;
+            attribute :>> minPowerW = 0.169;
+        }
+    }
+
+    /* ==================== 2. Layer-by-Layer Similarity Scorecard ==================== */
 
     part def LayerSimilarityEntry {
         doc /* 单层架构相似度评估条目 */
@@ -22,17 +96,17 @@ package LinuxAndroidSimilarityAndPortingMap {
     }
 
     part def CrossStackSimilarityScorecard {
-        doc /* Android SDE vs Linux drm/msm 显示电源系统四层相似度总评（结构相似度 ~67%，亮屏动态节能对齐度 ~35%） */
+        doc /* Android SDE vs Linux drm/msm 显示电源系统四层相似度总评（结构相似度 ~67%，P0-a 后亮屏节能对齐度 ~42%，休眠 ~98%） */
         attribute overallStructuralSimilarityPct : Integer = 67;
-        attribute overallActivePowerParityPct : Integer = 35;
+        attribute overallActivePowerParityPct : Integer = 42;
         attribute suspendPowerParityPct : Integer = 98;
 
         part layer1Panel : LayerSimilarityEntry {
             attribute :>> layerName = "Layer 1: Panel Hardware & DSI Link";
             attribute :>> structuralSimilarityPct = 98;
-            attribute :>> activePowerParityPct = 45;
-            attribute :>> sharedBaseline = "Same XN242 Video Mode LCD (no GRAM), Dual-DSI 4-lane, DSC 1.2 8bpp, 1.3626 GHz bitclk, KTZ8868 BL (2047)";
-            attribute :>> primaryDivergence = "Linux panel driver only exposes 120/90 Hz (missing 60/50/48/30/144 Hz VFP modes) and no CABC DCS control";
+            attribute :>> activePowerParityPct = 70;
+            attribute :>> sharedBaseline = "Same XN242 Video Mode LCD (no GRAM, zero-DCS DFPS), Dual-DSI 4-lane, DSC 1.2, 1.3626 GHz bitclk, KTZ8868 BL; P0-a verified 6/7 modes";
+            attribute :>> primaryDivergence = "CABC DCS control not exposed; 144 Hz filtered by DPU 2-LM clock cap; BLLP/non-continuous clock flags not yet ported";
         }
 
         part layer3KernelDriver : LayerSimilarityEntry {
@@ -40,15 +114,15 @@ package LinuxAndroidSimilarityAndPortingMap {
             attribute :>> structuralSimilarityPct = 72;
             attribute :>> activePowerParityPct = 40;
             attribute :>> sharedBaseline = "Same Qualcomm DPU 12.0 lineage (sde_encoder_phys_vid <-> dpu_encoder_phys_vid, sde_core_perf <-> dpu_core_perf), both disable CESTA HW sleep";
-            attribute :>> primaryDivergence = "Linux lacks seamless H/V Porch DFPS without full modeset, UIDLE, LLCC dynamic quota update, and oplus_display CABC hooks";
+            attribute :>> primaryDivergence = "2-LM (575 MHz NOM_L1) vs Android 4-LM Quad-Pipe (337 MHz SVS, 660 MHz TURBO); dpu_plane.c vtotal*fps locks avg_bw; no seamless VFP fastset, UIDLE, or LLCC";
         }
 
         part layer4SocPower : LayerSimilarityEntry {
             attribute :>> layerName = "Layer 4: SoC Power, ICC & LPDDR5X";
             attribute :>> structuralSimilarityPct = 65;
-            attribute :>> activePowerParityPct = 30;
+            attribute :>> activePowerParityPct = 32;
             attribute :>> sharedBaseline = "Same qnm_mdp -> qnm_mnoc_hf -> llcc_mc -> ebi ICC path, RPMh DDR OPPs (200..4761 MHz), MDSS GDSC, 99.97% s2idle LPM 0xd4";
-            attribute :>> primaryDivergence = "Active screen-on ICC vote stuck at 5.98 GB/s -> DDR floor locked at 1708 MHz (547/1353/1555 MHz = 0 ticks) due to fixed 120 Hz";
+            attribute :>> primaryDivergence = "Even at 4.18 GB/s (Family B) DDR stays 75-98.8% at 1708 MHz; requires P0-b avg_bw separation (~2.70 GB/s @ 60Hz, ~1.35 GB/s @ 30Hz) to unlock 1353/547 MHz";
         }
 
         part layer2UserspacePolicy : LayerSimilarityEntry {
@@ -56,39 +130,67 @@ package LinuxAndroidSimilarityAndPortingMap {
             attribute :>> structuralSimilarityPct = 35;
             attribute :>> activePowerParityPct = 25;
             attribute :>> sharedBaseline = "Both have hardware overlay capability (HWC vs KWIN_USE_OVERLAYS=1), ALS auto-brightness, and closed-loop thermal daemon";
-            attribute :>> primaryDivergence = "Linux lacks DisplayModeDirector auto-DFPS, thermal-to-FPS cap link, Firefox direct YUV ViG overlay, and event-driven input boost (erhai-balanced locks CPU floor)";
+            attribute :>> primaryDivergence = "Linux lacks DisplayModeDirector auto-DFPS, thermal-to-FPS cap link, Firefox direct YUV ViG overlay, and event-driven input boost";
         }
     }
 
-    /* ==================== 2. Prioritized Porting Work Packages (P0–P3) ==================== */
+    /* ==================== 3. Atomized Porting Roadmap (P0-a Done -> P0-b Next) ==================== */
 
     part def PortingWorkPackage {
         doc /* 面向主线 Linux 的显示电源移植工作包 */
         attribute priority : String;
+        attribute status : String;
         attribute targetLinuxComponent : String;
         attribute androidReferenceSource : String;
         attribute expectedPowerImpact : String;
     }
 
     part def PortingRoadmap {
-        doc /* 基于硬件实测纠偏后的 P0–P3 移植路线图（放弃不存在的 LCD PSR，聚焦 VFP 降刷、带宽释放与零拷贝视频） */
+        doc /* 原子化移植路线图：P0 拆分为 P0-a (已完成) -> P0-b (下一站) -> P0-c + P0-opt (144Hz/4-LM) */
 
-        part p0FamilyAVfpModes : PortingWorkPackage {
-            attribute :>> priority = "P0";
-            attribute :>> targetLinuxComponent = "panel-novatek-nt36536 + drm/msm dpu_encoder_phys_vid";
-            attribute :>> androidReferenceSource = "dtbo_a FamilyA (120/60/30 Hz: identical H-porch 50/64/32, VBP=230, VFP=26/2684/8000, bitclk=1.3626 GHz)";
-            attribute :>> expectedPowerImpact = "High — halves/quarters scanout rate & DPU ICC bandwidth vote on static/reading/video, unlocking DDR < 1708 MHz";
+        part p0aPanelModes : PortingWorkPackage {
+            attribute :>> priority = "P0-a";
+            attribute :>> status = "Done (c55e0efd5068, RAM-boot verified 6/7 modes, 0 underrun)";
+            attribute :>> targetLinuxComponent = "drivers/gpu/drm/panel/panel-novatek-nt36536.c";
+            attribute :>> androidReferenceSource = "dtbo_a qcom,mdss_dsi_panel_XN242_P_D_A0024_vid (7 DFPS modes, zero DCS)";
+            attribute :>> expectedPowerImpact = "Verified: min discharge power dropped 0.906 W (120Hz) -> 0.169 W (30Hz); exposed vtotal*fps BW lock";
+        }
+
+        part p0bAvgPeakBwSplit : PortingWorkPackage {
+            attribute :>> priority = "P0-b";
+            attribute :>> status = "Next (reuse /home/sprite/work/kbuild-p0a)";
+            attribute :>> targetLinuxComponent = "drivers/gpu/drm/msm/disp/dpu1/{dpu_plane.c,dpu_core_perf.c}";
+            attribute :>> androidReferenceSource = "sde_core_perf avg_bw (vdisplay*fps) vs peak_bw (vtotal*fps) separation";
+            attribute :>> expectedPowerImpact = "High — drops qnm_mdp avg_bw to ~2.70 GB/s (60Hz) and ~1.35 GB/s (30Hz) while preserving peak_bw/mdp_clk to avoid underrun, unlocking DDR < 1708 MHz";
+        }
+
+        part p0cSeamlessVfpFastset : PortingWorkPackage {
+            attribute :>> priority = "P0-c";
+            attribute :>> status = "Planned";
+            attribute :>> targetLinuxComponent = "dpu_encoder_phys_vid.c + dpu_crtc.c / dsi";
+            attribute :>> androidReferenceSource = "sde_encoder_phys_vid dfps_immediate_porch_mode_both_hv_porch";
+            attribute :>> expectedPowerImpact = "UX enabler — tear-free, flicker-free intra-family VFP switching (120<->60<->30 Hz, 90<->50<->48 Hz) without full modeset";
+        }
+
+        part p0opt144HzAndQuadPipe : PortingWorkPackage {
+            attribute :>> priority = "P0-opt";
+            attribute :>> status = "Decoupled / Evaluative";
+            attribute :>> targetLinuxComponent = "dispcc-sm8750.c + sm8750.dtsi mdp_opp_table (660 MHz TURBO) / long-term 4-LM Quad-Pipe";
+            attribute :>> androidReferenceSource = "vendor_boot_a clock-max-rate=660 MHz & dtbo_a qcom,display-topology=<4 4 2> (337 MHz SVS)";
+            attribute :>> expectedPowerImpact = "660 MHz unlocks 144 Hz on 2-LM (higher voltage); 4-LM Quad-Pipe would lower 120/144 Hz MDP rail from 575 MHz NOM_L1 to 337 MHz SVS";
         }
 
         part p1UserspaceRateAndThermal : PortingWorkPackage {
             attribute :>> priority = "P1";
-            attribute :>> targetLinuxComponent = "erhai-kded / erhai-thermal + KWin D-Bus / Wayland output rate + input-boost daemon";
-            attribute :>> androidReferenceSource = "vendor/etc/display/thermallevel_to_fps.xml + vendor/etc/powerhint.xml + init.kernel.post_boot-sun_default_6_2.sh";
-            attribute :>> expectedPowerImpact = "High — enables idle/video auto-step-down (120->60->30 Hz), thermal FPS cap, and releases erhai-balanced CPU min-freq lock (1785/1689 -> 384/1017 MHz)";
+            attribute :>> status = "Planned";
+            attribute :>> targetLinuxComponent = "erhai-kded / erhai-thermal + KWin output rate + input-boost daemon";
+            attribute :>> androidReferenceSource = "vendor/etc/display/thermallevel_to_fps.xml + powerhint.xml + init.kernel.post_boot-sun_default_6_2.sh";
+            attribute :>> expectedPowerImpact = "High — automatic idle/video step-down, thermal FPS cap, and release of erhai-balanced CPU min-freq lock (1785/1689 -> 384/1017 MHz)";
         }
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
             attribute :>> priority = "P2";
+            attribute :>> status = "Planned";
             attribute :>> targetLinuxComponent = "KWin/Firefox DMABufSurfaceYUV modifier handling + panel-novatek-nt36536 CABC sysfs";
             attribute :>> androidReferenceSource = "SurfaceFlinger/HWC ViG YUV Overlay + dtbo_a cabc-{off,ui,still,video} DSI LP commands";
             attribute :>> expectedPowerImpact = "Medium-High — eliminates GPU YUV->RGB conversion during video playback and reduces LCD backlight draw via CABC";
@@ -96,15 +198,17 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p3DpuUidleAndLlcc : PortingWorkPackage {
             attribute :>> priority = "P3";
+            attribute :>> status = "Planned";
             attribute :>> targetLinuxComponent = "drm/msm dpu_core_perf (UIDLE & LLCC quota tuning)";
             attribute :>> androidReferenceSource = "vendor_dlkm_a/lib/modules/msm_drm.ko (sde_core_perf_crtc_update_uidle / _llcc) + DPU12__.xml";
-            attribute :>> expectedPowerImpact = "Medium — further trims DPU active power and DDR fetch traffic once low-Hz scanout is in place";
+            attribute :>> expectedPowerImpact = "Medium — trims DPU active power and DDR fetch traffic once low-Hz scanout is in place";
         }
     }
 
     /* ==================== Comparison Assembly ==================== */
 
     part similarityAndPortingModel {
+        part p0aTelemetry : P0aVerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }
@@ -112,7 +216,7 @@ package LinuxAndroidSimilarityAndPortingMap {
     /* ==================== Spec42 Views ==================== */
 
     view similarityOverview : GeneralView {
-        doc /* Android vs Linux 显示电源系统四层相似度评估与 P0–P3 移植路线图 */
+        doc /* Android vs Linux 显示电源系统 P0-a 实测基线、四层相似度与原子化移植路线图 */
         expose LinuxAndroidSimilarityAndPortingMap::**;
     }
 }
