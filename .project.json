@@ -1,0 +1,50 @@
+{
+  "name": "sm8750-linux-display-power-sysml",
+  "version": "0.1.0",
+  "usage": [
+    {
+      "resource": "https://www.omg.org/spec/KerML/20250201/Data-Type-Library.kpar",
+      "versionConstraint": "1.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/KerML/20250201/Function-Library.kpar",
+      "versionConstraint": "1.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/KerML/20250201/Quantities-and-Units-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/KerML/20250201/Semantic-Library.kpar",
+      "versionConstraint": "1.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Analysis-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Cause-and-Effect-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Geometry-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Metadata-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Quantities-and-Units-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Requirement-Derivation-Library.kpar",
+      "versionConstraint": "2.0.0"
+    },
+    {
+      "resource": "https://www.omg.org/spec/SysML/20250201/Systems-Library.kpar",
+      "versionConstraint": "2.0.0"
+    }
+  ]
+}
