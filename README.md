@@ -4,6 +4,13 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.3.0 实机更新（P0-b DPU `avg_bw`/`peak_bw` 分离与次级 1708 MHz 地板定位）
+
+在 `Crisping2536/linux-sm8750` 分支 `display/erhai-dpu-bw-separation`（`99dc1281b2d4`，基于 P0-a `c55e0efd5068`）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p0b-bw+`，亮度 70%/1433，放电态，零内核异常）：
+- **6 档静态（`120/90/60/50/48/30 Hz`）+ 3 档动态 8 s 全屏 `mpv` 压测（`60/48/30 Hz`）全部 `intf:1/2 underrun = 0 / 0`**；
+- **`qnm_mdp` `avg_bw` 随刷新率严格线性下降**（`4.84 → 3.63 → 2.42 → 2.02 → 1.94 → 1.21 GB/s`，`30 Hz` 降幅 `-79.8%`），`peak_bw` 保护在 `2.60 GB/s`（Family A）/ `1.82 GB/s`（Family B），整机静态放电功耗在 `120/90/60/30 Hz` 降 **`12%–35%`**（`30 Hz` 最低 `0.087 W`）；
+- **隔离定位次级 `1708 MHz` DDR 地板**：息屏 `kscreen-doctor --dpms off` 后 DPU 挂起且 `qnm_mdp = 0/0`，DDR 仍为 `1708 MHz (75.9%)`，`547/1353/1555 MHz` 全程 `0 ticks`；拔线后 `a600000.usb`（`dwc3-qcom`，`udc=not attached`）仍无法 runtime suspend（常驻 `avg=1M / peak=2.5M kBps` 与 `gcc_usb30_prim_gdsc=256`），而 `1c00000.pcie`（WCN7850）已正常开启 `ASPM L0s/L1 + L1.1/L1.2`。
+
 ## v0.2.0 实机更新（P0-a RAM-boot 遥测基线）
 
 在 `Crisping2536/linux-sm8750` 分支 `display/erhai-xn242-dfps-7modes`（`c55e0efd5068`）完成非破坏性 RAM-boot 实机验证（亮度 70%/1433，放电态）：

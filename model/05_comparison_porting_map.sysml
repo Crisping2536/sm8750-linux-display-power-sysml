@@ -21,7 +21,7 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute underrunCount : Integer = 0;
         attribute mdpClkMHz : Integer = 575;
         attribute qnmMdpAvgBwKbps : Integer;
-        attribute qnmMdpPeakBwKbps : Integer = 800000;
+        attribute qnmMdpPeakBwKbps : Integer default = 800000;
         attribute ddr1708ResidencyPct : Real;
         attribute avgPowerW : Real;
         attribute minPowerW : Real;
@@ -84,6 +84,71 @@ package LinuxAndroidSimilarityAndPortingMap {
         }
     }
 
+
+    part def P0bVerifiedTelemetryBaseline {
+        doc /* P0-b RAM-boot (7.4.0-rc2-p0b-bw+ @ 99dc1281b2d4) 6 档静态 + 3 档动态压测与次级 1708 MHz 地板隔离结论 */
+        attribute kernelBranch : String = "Crisping2536/linux-sm8750 display/erhai-dpu-bw-separation";
+        attribute commitSha : String = "99dc1281b2d4";
+        attribute brightnessLevel : Integer = 1433;
+        attribute dynamicStressSummary : String = "60/48/30 Hz 8s fullscreen mpv stress: intf:1/2 underrun = 0/0, zero kernel faults";
+        attribute secondaryDdrFloorDiagnosis : String = "DPMS-off (qnm_mdp=0/0, display suspended) still floors DDR at 1708 MHz (75.9%, 547/1353/1555 MHz = 0 ticks); unplugged a600000.usb (dwc3-qcom, udc=not attached) stays active (avg=1M/peak=2.5M, gdsc=256); 1c00000.pcie already has ASPM L0s/L1+L1.2";
+
+        part sample120Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 120;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 4840095;
+            attribute :>> qnmMdpPeakBwKbps = 2596590;
+            attribute :>> ddr1708ResidencyPct = 92.0;
+            attribute :>> avgPowerW = 1.354;
+            attribute :>> minPowerW = 0.744;
+        }
+        part sample90Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 90;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 3630071;
+            attribute :>> qnmMdpPeakBwKbps = 1817027;
+            attribute :>> ddr1708ResidencyPct = 94.7;
+            attribute :>> avgPowerW = 1.165;
+            attribute :>> minPowerW = 0.929;
+        }
+        part sample60Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 60;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 2420047;
+            attribute :>> qnmMdpPeakBwKbps = 2596590;
+            attribute :>> ddr1708ResidencyPct = 91.8;
+            attribute :>> avgPowerW = 0.686;
+            attribute :>> minPowerW = 0.112;
+        }
+        part sample50Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 50;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 2016706;
+            attribute :>> qnmMdpPeakBwKbps = 1817027;
+            attribute :>> ddr1708ResidencyPct = 100.0;
+            attribute :>> avgPowerW = 0.697;
+            attribute :>> minPowerW = 0.204;
+        }
+        part sample48Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 48;
+            attribute :>> porchFamily = "FamilyB";
+            attribute :>> qnmMdpAvgBwKbps = 1936038;
+            attribute :>> qnmMdpPeakBwKbps = 1817027;
+            attribute :>> ddr1708ResidencyPct = 98.3;
+            attribute :>> avgPowerW = 0.828;
+            attribute :>> minPowerW = 0.291;
+        }
+        part sample30Hz : RefreshRateTelemetrySample {
+            attribute :>> fpsHz = 30;
+            attribute :>> porchFamily = "FamilyA";
+            attribute :>> qnmMdpAvgBwKbps = 1210023;
+            attribute :>> qnmMdpPeakBwKbps = 2596590;
+            attribute :>> ddr1708ResidencyPct = 98.7;
+            attribute :>> avgPowerW = 0.466;
+            attribute :>> minPowerW = 0.087;
+        }
+    }
+
     /* ==================== 2. Layer-by-Layer Similarity Scorecard ==================== */
 
     part def LayerSimilarityEntry {
@@ -98,7 +163,7 @@ package LinuxAndroidSimilarityAndPortingMap {
     part def CrossStackSimilarityScorecard {
         doc /* Android SDE vs Linux drm/msm 显示电源系统四层相似度总评（结构相似度 ~67%，P0-a 后亮屏节能对齐度 ~42%，休眠 ~98%） */
         attribute overallStructuralSimilarityPct : Integer = 67;
-        attribute overallActivePowerParityPct : Integer = 42;
+        attribute overallActivePowerParityPct : Integer = 50;
         attribute suspendPowerParityPct : Integer = 98;
 
         part layer1Panel : LayerSimilarityEntry {
@@ -111,8 +176,8 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part layer3KernelDriver : LayerSimilarityEntry {
             attribute :>> layerName = "Layer 3: Kernel Display Driver (SDE vs drm/msm)";
-            attribute :>> structuralSimilarityPct = 72;
-            attribute :>> activePowerParityPct = 40;
+            attribute :>> structuralSimilarityPct = 75;
+            attribute :>> activePowerParityPct = 55;
             attribute :>> sharedBaseline = "Same Qualcomm DPU 12.0 lineage (sde_encoder_phys_vid <-> dpu_encoder_phys_vid, sde_core_perf <-> dpu_core_perf), both disable CESTA HW sleep";
             attribute :>> primaryDivergence = "2-LM (575 MHz NOM_L1) vs Android 4-LM Quad-Pipe (337 MHz SVS, 660 MHz TURBO); dpu_plane.c vtotal*fps locks avg_bw; no seamless VFP fastset, UIDLE, or LLCC";
         }
@@ -122,7 +187,7 @@ package LinuxAndroidSimilarityAndPortingMap {
             attribute :>> structuralSimilarityPct = 65;
             attribute :>> activePowerParityPct = 32;
             attribute :>> sharedBaseline = "Same qnm_mdp -> qnm_mnoc_hf -> llcc_mc -> ebi ICC path, RPMh DDR OPPs (200..4761 MHz), MDSS GDSC, 99.97% s2idle LPM 0xd4";
-            attribute :>> primaryDivergence = "Even at 4.18 GB/s (Family B) DDR stays 75-98.8% at 1708 MHz; requires P0-b avg_bw separation (~2.70 GB/s @ 60Hz, ~1.35 GB/s @ 30Hz) to unlock 1353/547 MHz";
+            attribute :>> primaryDivergence = "P0-b dropped qnm_mdp avg_bw to 1.21 GB/s @ 30Hz (idle power -12%..-35%), but DPMS-off (qnm_mdp=0/0) proved 1708 MHz DDR floor is held by non-DPU/AOP sources (unplugged dwc3-qcom a600000.usb stuck active)";
         }
 
         part layer2UserspacePolicy : LayerSimilarityEntry {
@@ -158,10 +223,19 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p0bAvgPeakBwSplit : PortingWorkPackage {
             attribute :>> priority = "P0-b";
-            attribute :>> status = "Next (reuse /home/sprite/work/kbuild-p0a)";
-            attribute :>> targetLinuxComponent = "drivers/gpu/drm/msm/disp/dpu1/{dpu_plane.c,dpu_core_perf.c}";
+            attribute :>> status = "Done (99dc1281b2d4, 6 static + 3 dynamic 0 underrun; avg_bw -13%..-80%, idle power -12%..-35%)";
+            attribute :>> targetLinuxComponent = "drivers/gpu/drm/msm/disp/dpu1/{dpu_plane.h,dpu_plane.c,dpu_core_perf.c}";
             attribute :>> androidReferenceSource = "sde_core_perf avg_bw (vdisplay*fps) vs peak_bw (vtotal*fps) separation";
             attribute :>> expectedPowerImpact = "High — drops qnm_mdp avg_bw to ~2.70 GB/s (60Hz) and ~1.35 GB/s (30Hz) while preserving peak_bw/mdp_clk to avoid underrun, unlocking DDR < 1708 MHz";
+        }
+
+
+        part p0b2SecondaryDdrFloor : PortingWorkPackage {
+            attribute :>> priority = "P0-b2";
+            attribute :>> status = "Next (non-DPU blocker isolated by DPMS-off & USB-unplug tests)";
+            attribute :>> targetLinuxComponent = "drivers/usb/dwc3/dwc3-qcom.c (a600000.usb runtime PM) + disp_cc_mdss_mdp_clk DPMS-off refcount";
+            attribute :>> androidReferenceSource = "Android runtime PM & AOP MC0 floor release below 1708 MHz (547/1353 MHz active)";
+            attribute :>> expectedPowerImpact = "High — unlocks DDR < 1708 MHz (547/1353 MHz) so P0-b DPU avg_bw savings translate into full LPDDR5X frequency drop";
         }
 
         part p0cSeamlessVfpFastset : PortingWorkPackage {
@@ -209,6 +283,7 @@ package LinuxAndroidSimilarityAndPortingMap {
 
     part similarityAndPortingModel {
         part p0aTelemetry : P0aVerifiedTelemetryBaseline;
+        part p0bTelemetry : P0bVerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }
