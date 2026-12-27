@@ -279,11 +279,31 @@ package LinuxAndroidSimilarityAndPortingMap {
         }
     }
 
+    part def P0b2VerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-27 OPD2413 (7.4.0-rc2-p0b2-ddr+, RAM-boot, 拔线放电) P0-b2 实机隔离验证基线：
+         *   - disp_cc_mdss_mdp_clk (clk_branch2_ops): 息屏 enable_count=0，0 异常；已合入干净分支 power/erhai-ddr-floor-usb-mdpclk。
+         *   - a600000.usb (control=auto): 息屏 suspended (usb-ddr=0/0)，USB 重插热插拔恢复通过 (SDP 4926 mV, admitted=1)。
+         *   - 息屏基线 (Wi-Fi ON, pcie=1969000): 0.485 W avg (min 0.329 W), DDR 1708 MHz = 100.0%。
+         *   - 隔离复现 (Wi-Fi 解绑 + opp_rate_hz=0): ebi@interconnect-1 降至 800,000 kB/s (BWMON 底线)，
+         *     qcom_stats/ddr_stats 实机录得 200 MHz (1.16 s) / 547 MHz (1.05 s) / 1353 MHz (1.69 s) 共 3.90 s 驻留；
+         *     同负载下比 16M 档省 53 mW (1.700 W -> 1.647 W)。临时 debugfs 旋钮验证完即回退，不合入日常内核。
+         *   - 亮屏 6 档 (120/90/60/50/48/30 Hz, 70% 亮度): 全部 12 轮 underrun=0/0，qnm_mdp avg_bw 按刷新率线性缩放
+         *     (4,689,100 -> 1,172,275 kB/s)，亮屏扫描期由 DPU + BWMON 主导 DDR (3187-4761 MHz)。
+         */
+        attribute kernelBranch : String = "power/erhai-ddr-floor-usb-mdpclk (clean clk_branch2_ops only)";
+        attribute screenOffBaselinePowerW : String = "0.485 W avg (min 0.329 W) @ 1708 MHz 100%";
+        attribute isolatedSubFloorResidency : String = "200 MHz: 1.16s, 547 MHz: 1.05s, 1353 MHz: 1.69s (ebi=800000 kB/s)";
+        attribute sixModeUnderrunCount : Integer = 0;
+        attribute usbHotplugRegression : String = "PASS (suspended 0/0 -> SDP 4926 mV recovery)";
+    }
+
     /* ==================== Comparison Assembly ==================== */
 
     part similarityAndPortingModel {
         part p0aTelemetry : P0aVerifiedTelemetryBaseline;
         part p0bTelemetry : P0bVerifiedTelemetryBaseline;
+        part p0b2Telemetry : P0b2VerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }
