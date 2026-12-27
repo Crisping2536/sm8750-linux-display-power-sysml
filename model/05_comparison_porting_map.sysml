@@ -240,8 +240,8 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p0cSeamlessVfpFastset : PortingWorkPackage {
             attribute :>> priority = "P0-c";
-            attribute :>> status = "Planned";
-            attribute :>> targetLinuxComponent = "dpu_encoder_phys_vid.c + dpu_crtc.c / dsi";
+            attribute :>> status = "Done (52a94dc77bbf, RAM-boot verified: Family A 120<->60<->30 Hz & Family B 90<->50<->48 Hz 0 modeset / 0 panel_disable / 0 underrun across 48 rapid static+mpv switches, zero-lag qnm_mdp avg_bw sync)";
+            attribute :>> targetLinuxComponent = "drm/msm/{msm_atomic,msm_drv,msm_kms} + dpu1/{dpu_crtc,dpu_encoder,dpu_encoder_phys_vid,dpu_hw_intf,dpu_plane,dpu_kms} + dsi/{dsi,dsi_host,dsi_manager}";
             attribute :>> androidReferenceSource = "sde_encoder_phys_vid dfps_immediate_porch_mode_both_hv_porch";
             attribute :>> expectedPowerImpact = "UX enabler — tear-free, flicker-free intra-family VFP switching (120<->60<->30 Hz, 90<->50<->48 Hz) without full modeset";
         }

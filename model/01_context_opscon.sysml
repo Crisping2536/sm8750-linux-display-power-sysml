@@ -53,7 +53,7 @@ package LinuxDisplayPowerContext {
         attribute osStack : String = "Ubuntu 26.04 LTS ARM64 (Kernel 7.4.0-rc2-erhai-dev)";
         attribute panelMode : String = "INTF_MODE_VIDEO";
         attribute supportedRatesCount : Integer = 2;
-        attribute seamlessDfpsSupported : Boolean = false;
+        attribute seamlessDfpsSupported : Boolean = true; // P0-c verified on intra-family pure-VFP modes (52a94dc77bbf)
         attribute hwPsrSupported : Boolean = false;
     }
 

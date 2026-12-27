@@ -121,7 +121,7 @@ package LinuxDisplayPowerArchitecture {
 
     part def DpuEncoderPhysVid {
         doc /* 主线 drm/msm Video Mode 编码器（dpu_encoder_phys_vid，与 SDE sde_encoder_phys_vid 同源）：支持标准 modeset 与 VBlank，尚未支持无黑屏 Porch DFPS */
-        attribute dfpsMechanism : String = "none (full modeset only; P0-c target)";
+        attribute dfpsMechanism : String = "seamless intra-family VFP fastset via DSI_TIMING_DB_MODE/FLUSH + INTF_VSYNC_PERIOD_F0 (P0-c 52a94dc77bbf); cross-family full modeset fallback";
         attribute cestaHwSleepDisabled : Boolean = true;
         port fromUserspace : ~UserspaceToDriverPort;
         port toPower : PowerVotePort;

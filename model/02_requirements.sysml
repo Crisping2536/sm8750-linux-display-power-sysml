@@ -14,7 +14,7 @@ package LinuxDisplayPowerRequirements {
     /* ==================== 1. Top-Level System Requirements (与 Android R1–R5 对齐) ==================== */
 
     requirement def R1_SeamlessMultiRateVideoDfps {
-        doc /* R1 [Partial]：P0-a 已实机跑通 6 档（120/90/60/50/48/30 Hz, 0 underrun），但 144 Hz 被 2-LM 575 MHz 上限裁剪且切频仍需完整 modeset（待 P0-c）。 */
+        doc /* R1 [Partial→P0-c Done]：P0-a 跑通 6 档，P0-c (52a94dc77bbf) 已实机闭环同簇无缝 VFP 切刷（Family A 120↔60↔30 Hz 与 Family B 90↔50↔48 Hz 零黑屏/零 modeset/零 underrun，跨簇安全回退完整 modeset）；仅 144 Hz 仍待 P0-opt。 */
         attribute currentStatus : String = "Partial (P0-a: 6/7 modes, full modeset)";
     }
 
@@ -103,7 +103,7 @@ package LinuxDisplayPowerRequirements {
 
     package SR_DRV_Baseline {
         requirement def SR_DRV_01_ImmediateHvPorchUpdate {
-            doc /* SR-DRV-01 [Gap]：主线 dpu_encoder_phys_vid 尚不支持类似 SDE dfps_immediate_porch_mode_both_hv_porch 的无 modeset VFP 原子更新（P0-c 目标）。 */
+            doc /* SR-DRV-01 [Verified — P0-c]：已在 drm/msm 实现双链路 DSI 6G v2.2+ TIMING_DB_MODE/TIMING_FLUSH 与 DPU INTF_VSYNC_PERIOD_F0 + CTL_FLUSH 同 VSYNC 原子切刷，及 dpu_crtc_atomic_check 零滞后 qnm_mdp avg_bw 同步（52a94dc77bbf）。 */
             attribute currentStatus : String = "Gap";
         }
 
