@@ -59,3 +59,9 @@
 ```bash
 spec42 check model --warnings-as-errors
 ```
+
+## Daily Kernel Promotion (2026-12-27)
+
+- **Branch**: `Crisping2536/linux-sm8750` `erhai-daily-20261227` @ `84c24592b332` (based on `main` @ `e87020348141`, 12 commits across 5 verified lines: P0-a/P0-b/P0-b2/P0-c display power stack, `erhai-sktune-phase2`, `erhai-thermal-ntc`, `input/pogo-kb-btn-release`, and `iris-preserve-error-timestamp`; excluding the 4 in-progress charging branches).
+- **Daily Deployment**: Built on `pc1` WSL2 (`7.4.0-rc2-erhai-daily+`, `CONFIG_DEBUG_INFO_BTF=y` + `CONFIG_DEBUG_INFO_BTF_MODULES=y`), promoted via `/boot/erhai -> erhai.b` (instant rollback via `/boot/erhai.a`), with `a600000.usb` `power/control=auto` persisted via `/etc/udev/rules.d/90-erhai-usb-autosuspend.rules`.
+- **Cold-Boot Verification**: `BTF: -22` = `0`, kernel faults = `0`, `interconnect-1/state_synced = 1`, `erhai-auto-dfps` (`active`, `kernel_p0c=1`, `IDLE_30HZ` `qnm_mdp avg_bw = 1,210,023 kB/s`, `underrun = 0/0`) and `erhai-input-boost` (`active`, `384000 / 1017600`) both live on daily boot, `--dpms off` `disp_cc_mdss_mdp_clk enable_count = 0`, and `a600000.usb` `runtime_status = suspended` when unplugged.
