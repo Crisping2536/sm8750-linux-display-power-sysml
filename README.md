@@ -4,6 +4,13 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.5.0 实机更新（P0-c 同簇无缝 VFP Porch 动态切刷与零滞后带宽同步）
+
+在 `Crisping2536/linux-sm8750` 分支 `display/erhai-seamless-vfp-dfps`（`52a94dc77bbf`，基于 P0-b2 `b66345bca74a`，18 个文件 `+422/-20`，`checkpatch --strict --no-signoff` **0 error / 0 warning / 0 check**）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p0c-vfp+`，零内核异常）：
+- **同簇无缝切刷（零黑屏 / 零 modeset）**：Family A（`120 ↔ 60 ↔ 30 Hz`）与 Family B（`90 ↔ 50 ↔ 48 Hz`）经双链路 DSI `TIMING_DB_MODE(0x1e4)` / `REG_DSI_TOTAL.V_TOTAL` / `TIMING_FLUSH(0x1e0)` 与 DPU `INTF_VSYNC_PERIOD_F0` + `CTL_FLUSH` 同 VSYNC 原子锁存，ftrace 确认 `enc_dis/br_dis/panel_dis = 0/0/0`、`dsi_upd = 2×`、`intf_upd = 2×`；
+- **零滞后 `qnm_mdp avg_bw` 同步修复**：定位并修复主线 `dpu_plane.c` 仅在 commit 阶段重算 `plane_fetch_bw` 导致的 1 帧滞后问题（在 `dpu_crtc_atomic_check()` 调 `dpu_plane_update_bw_clk()`），实测 `DRM_IOCTL_WAIT_VBLANK` 与 `qnm_mdp avg_bw` 即时严格对应（Family A `4.84 ↔ 2.42 ↔ 1.21 GB/s`，Family B `3.63 ↔ 2.02 ↔ 1.94 GB/s`）；
+- **48 次高频压测与回归**：24 次静态 + 24 次全屏 `3392×2400@60` `mpv`（250 ms 间隔）全部 **`intf:1/2 underrun = 0 / 0`**；跨簇（`120 ↔ 90`、`30 ↔ 48 Hz`）安全回退完整 modeset（`0/0`），DPMS off/on 回归通过，**已具备直接推进 P1-b（自动空闲降刷）的全部条件**。
+
 ## v0.4.0 实机更新（P1-a 纯用户态输入驱动 CPU Boost 解除 `erhai-balanced` 底频锁死）
 
 在日常内核 `7.4.0-rc2-erhai-dev-ge87020348141-af979cf31` 部署单二进制 C 守护进程 `erhai-input-boost`（`VmRSS: 1504 kB`，零轮询 `epoll`，源码归档于 `Crisping2536/ai-kb` `scripts/erhai-input-boost/`）：

@@ -319,12 +319,41 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute rollbackCommand : String = "sudo erhai-input-boost-ctl rollback";
     }
 
+
+    part def P0cVerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-27 OPD2413 (7.4.0-rc2-p0c-vfp+ #3 RAM-boot, 52a94dc77bbf, 音频黑名单生效, 零内核报错)
+         * P0-c 同簇无缝 VFP Porch 动态切刷（免完整 Modeset 黑屏）实机基线与关键发现：
+         *   - 机制：msm_atomic_check 在 drm_atomic_helper_check_modeset 之后判定同簇纯 VFP 切换
+         *     (clock/H-timing/vdisplay/VPW/VBP/flags 一致，仅 vtotal 变化)，清除 mode_changed 并置
+         *     cstate->seamless_vfp=true；kickoff 协同写双链路 DSI_TIMING_DB_MODE(0x1e4)=1 ->
+         *     REG_DSI_TOTAL.V_TOTAL(保留 DSC H_TOTAL) -> DSI_TIMING_FLUSH(0x1e0)=1 及双 INTF_VSYNC_PERIOD_F0
+         *     + CTL_FLUSH 同 VSYNC 锁存，wait_flush 后清 TIMING_DB_MODE=0。
+         *   - 零滞后带宽根因修复：主线 dpu_plane.c 仅在 commit 阶段 (dpu_plane_sspp_atomic_update) 重算
+         *     plane_fetch_bw，导致无缝切刷时 dpu_core_perf_crtc_check 读到上一帧旧 avg_bw；抽取
+         *     dpu_plane_update_bw_clk() 在 dpu_crtc_atomic_check() 阶段即时更新，确保升刷先提带宽、降刷后降带宽。
+         *   - 实测 VSYNC (DRM_IOCTL_WAIT_VBLANK, 规避 KWin 静止关 vblank IRQ 假象) 与零滞后 qnm_mdp avg_bw：
+         *     Family A: 120.00 Hz (8.33 ms, 4.84 GB/s) <-> 60.00 Hz (16.67 ms, 2.42 GB/s) <-> 30.00 Hz (33.33 ms, 1.21 GB/s)；
+         *     Family B: 90.00 Hz (11.11 ms, 3.63 GB/s) <-> 50.00 Hz (20.00 ms, 2.02 GB/s) <-> 48.00 Hz (20.83 ms, 1.94 GB/s)。
+         *   - 压测与回归：静态 24 次 + 全屏 mpv (3392x2400@60) 24 次高频同簇往返切换 (250 ms 间隔)，
+         *     ftrace 确认 enc_dis/br_dis/panel_dis=0/0/0、dsi_upd=2x、intf_upd=2x，intf:1/2 underrun=0/0；
+         *     跨簇 (120<->90 / 30<->48 Hz) 安全回退完整 modeset (underrun=0/0)，DPMS off/on 回归 PASS。
+         */
+        attribute commitSha : String = "52a94dc77bbf (display/erhai-seamless-vfp-dfps, checkpatch 0/0/0)";
+        attribute familyASeamlessMeasured : String = "120.00Hz(8.33ms,4.84GB/s) <-> 60.00Hz(16.67ms,2.42GB/s) <-> 30.00Hz(33.33ms,1.21GB/s)";
+        attribute familyBSeamlessMeasured : String = "90.00Hz(11.11ms,3.63GB/s) <-> 50.00Hz(20.00ms,2.02GB/s) <-> 48.00Hz(20.83ms,1.94GB/s)";
+        attribute rapidStressResult : String = "48/48 seamless (24 static + 24 fullscreen 3392x2400 mpv @ 250ms), panel/bridge disable=0, underrun=0/0";
+        attribute bwSyncFix : String = "dpu_plane_update_bw_clk() in dpu_crtc_atomic_check() eliminates 1-commit avg_bw lag";
+        attribute crossFamilyAndDpms : String = "120<->90 / 30<->48 full modeset fallback PASS (0/0 underrun); DPMS off/on + post-DPMS seamless PASS";
+    }
+
     /* ==================== Comparison Assembly ==================== */
 
     part similarityAndPortingModel {
         part p0aTelemetry : P0aVerifiedTelemetryBaseline;
         part p0bTelemetry : P0bVerifiedTelemetryBaseline;
         part p0b2Telemetry : P0b2VerifiedTelemetryBaseline;
+        part p0cTelemetry : P0cVerifiedTelemetryBaseline;
         part p1aTelemetry : P1aVerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
