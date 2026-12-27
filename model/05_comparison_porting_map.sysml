@@ -256,10 +256,10 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p1UserspaceRateAndThermal : PortingWorkPackage {
             attribute :>> priority = "P1";
-            attribute :>> status = "Planned";
-            attribute :>> targetLinuxComponent = "erhai-kded / erhai-thermal + KWin output rate + input-boost daemon";
-            attribute :>> androidReferenceSource = "vendor/etc/display/thermallevel_to_fps.xml + powerhint.xml + init.kernel.post_boot-sun_default_6_2.sh";
-            attribute :>> expectedPowerImpact = "High — automatic idle/video step-down, thermal FPS cap, and release of erhai-balanced CPU min-freq lock (1785/1689 -> 384/1017 MHz)";
+            attribute :>> status = "In Progress (P1-a Completed)";
+            attribute :>> targetLinuxComponent = "erhai-input-boost (P1-a done) + erhai-kded / erhai-thermal KWin output rate";
+            attribute :>> androidReferenceSource = "vendor/etc/display/thermallevel_to_fps.xml + powerhint.xml + perfboostsconfig.xml + init.kernel.post_boot-sun_default_6_2.sh";
+            attribute :>> expectedPowerImpact = "P1-a verified: static idle -29 mW (-6.5%, 0.444->0.415 W), loaded -164 mW (-4.8%), Silver 1789->591 MHz, Prime 1690->1018 MHz, latency 205-305 us";
         }
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
@@ -298,12 +298,34 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute usbHotplugRegression : String = "PASS (suspended 0/0 -> SDP 4926 mV recovery)";
     }
 
+
+    part def P1aVerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-27 OPD2413 (7.4.0-rc2-erhai-dev-ge87020348141-af979cf31, 拔线放电, 亮度 70%/1433, 120 Hz)
+         * P1-a 纯用户态输入驱动 CPU Boost (erhai-input-boost) 实机 A/B 基线：
+         *   - 根因：erhai-balanced (tuned.conf) 常驻锁死 scaling_min_freq=1785600/1689600 kHz。
+         *   - 实现：单二进制 C epoll 守护进程 (VmRSS 1504 kB, 1 线程, 零轮询)，
+         *     idle=384/1017 MHz, boost=1363/1401 MHz (hold 200 ms), tail=960/1209 MHz (tail 100 ms),
+         *     coalesce=16 ms, settle=500 ms (规避 tuned 先写 active_profile 后写 sysfs 竞态)。
+         *   - 静态亮屏 A/B (Round 3): 0.444 W (Silver 1789 / Prime 1690 MHz) -> 0.415 W (Silver 591 / Prime 1018 MHz), -29 mW (-6.5%)。
+         *   - 带负载过渡 (Round 1): 3.394 W -> 3.230 W, -164 mW (-4.8%)。
+         *   - 延迟与合并 (ib-probe uinput): boost avg 205-305 us (max 269-471 us), fallback 300 ms, 469 次采样仅 11 次 boost / 68 次 sysfs 写。
+         */
+        attribute daemonFootprint : String = "C epoll, VmRSS 1504 kB, 1 thread, MemoryMax=16M";
+        attribute staticIdlePowerDelta : String = "0.444 W -> 0.415 W (-29 mW / -6.5%)";
+        attribute loadedPowerDelta : String = "3.394 W -> 3.230 W (-164 mW / -4.8%)";
+        attribute idleResidencyMhz : String = "Silver 1789->591 (556:95.3%), Prime 1690->1018 (1017:100.0%)";
+        attribute boostLatencyUs : String = "avg 205-305 us, max 269-471 us, fallback 300 ms";
+        attribute rollbackCommand : String = "sudo erhai-input-boost-ctl rollback";
+    }
+
     /* ==================== Comparison Assembly ==================== */
 
     part similarityAndPortingModel {
         part p0aTelemetry : P0aVerifiedTelemetryBaseline;
         part p0bTelemetry : P0bVerifiedTelemetryBaseline;
         part p0b2Telemetry : P0b2VerifiedTelemetryBaseline;
+        part p1aTelemetry : P1aVerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }

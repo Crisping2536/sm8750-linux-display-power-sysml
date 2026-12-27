@@ -4,6 +4,15 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.4.0 实机更新（P1-a 纯用户态输入驱动 CPU Boost 解除 `erhai-balanced` 底频锁死）
+
+在日常内核 `7.4.0-rc2-erhai-dev-ge87020348141-af979cf31` 部署单二进制 C 守护进程 `erhai-input-boost`（`VmRSS: 1504 kB`，零轮询 `epoll`，源码归档于 `Crisping2536/ai-kb` `scripts/erhai-input-boost/`）：
+- **根因定位**：`/usr/lib/tuned/profiles/erhai-balanced/tuned.conf`（`tuned`）常驻锁死 `policy0/policy6 scaling_min_freq = 1785600 / 1689600 kHz`；
+- **实机 A/B 功耗对照**（拔线放电、亮度 70%/1433、120 Hz）：
+  - 静态空载（Round 3）：`0.444 W` → `0.415 W`（**`-29 mW` / `-6.5%`**），Silver `1789 → 591 MHz`（`556:95.3%`）、Prime `1690 → 1018 MHz`（`1017:100.0%`）；
+  - 带负载过渡（Round 1）：`3.394 W` → `3.230 W`（**`-164 mW` / `-4.8%`**）；
+- **延迟与回归**：`ib-probe` 触发延迟 avg `205–305 us`（max `269–471 us`）、回落 `300 ms`（`hold 200 + tail 100 ms`）、240 Hz 合并防抖通过；`settle_ms=500` 消除 `tuned` 切换竞态；`erhai-input-boost-ctl rollback` 一键恢复原版 `erhai-balanced`。
+
 ## v0.3.0 实机更新（P0-b DPU `avg_bw`/`peak_bw` 分离与次级 1708 MHz 地板定位）
 
 在 `Crisping2536/linux-sm8750` 分支 `display/erhai-dpu-bw-separation`（`99dc1281b2d4`，基于 P0-a `c55e0efd5068`）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p0b-bw+`，亮度 70%/1433，放电态，零内核异常）：
