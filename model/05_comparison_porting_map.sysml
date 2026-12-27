@@ -256,8 +256,8 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p1UserspaceRateAndThermal : PortingWorkPackage {
             attribute :>> priority = "P1";
-            attribute :>> status = "In Progress (P1-a Completed)";
-            attribute :>> targetLinuxComponent = "erhai-input-boost (P1-a done) + erhai-kded / erhai-thermal KWin output rate";
+            attribute :>> status = "Done (P1-a erhai-input-boost + P1-b erhai-auto-dfps Completed)";
+            attribute :>> targetLinuxComponent = "erhai-input-boost (P1-a) + erhai-auto-dfps native Wayland kde_output_management_v2 (P1-b)";
             attribute :>> androidReferenceSource = "vendor/etc/display/thermallevel_to_fps.xml + powerhint.xml + perfboostsconfig.xml + init.kernel.post_boot-sun_default_6_2.sh";
             attribute :>> expectedPowerImpact = "P1-a verified: static idle -29 mW (-6.5%, 0.444->0.415 W), loaded -164 mW (-4.8%), Silver 1789->591 MHz, Prime 1690->1018 MHz, latency 205-305 us";
         }
@@ -347,6 +347,31 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute crossFamilyAndDpms : String = "120<->90 / 30<->48 full modeset fallback PASS (0/0 underrun); DPMS off/on + post-DPMS seamless PASS";
     }
 
+
+    part def P1bVerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-27 OPD2413 (7.4.0-rc2-p0c-vfp+ RAM-boot, 拔线放电 72%, 亮度 70%/1433, erhai-input-boost 运行中)
+         * P1-b 用户态自动空闲/视频无缝降刷守护进程 (erhai-auto-dfps) 实机闭环基线：
+         *   - 通道选型：原生 Wayland kde_output_management_v2 + org_kde_kwin_dpms_manager 持久 socket 切刷
+         *     2.20-10.69 ms (均值 ~6.9 ms, 0 fork)，较 kscreen-doctor CLI (93-103 ms) 快 ~15x。
+         *   - 轻量实现：单二进制 C epoll 守护进程 (Memory 368-536K, 1 线程, MemoryMax=16M, IDLE_30HZ 零轮询)。
+         *   - 场景 1 静态 A/B 15s 整机功耗：固定 120 Hz (VBLANK 8.37 ms, qnm_mdp 4.84 GB/s) avg 3.446 W (min 2.953 W)
+         *     -> 自动 30 Hz (VBLANK 33.34 ms, qnm_mdp 1.21 GB/s) avg 2.397 W (min 2.016 W)，省电 -1.048 W (-30.4%) / min -0.937 W (-31.7%)。
+         *   - 场景 2 交互拉升与 22 轮压测：30->120 Hz 唤醒 avg 17.29 ms (min 16.49 / max 20.15 / p95 20.10 ms)，
+         *     intf:1/2 underrun=0/0，ftrace msm_dsi_seamless_vfp_update=67, drm_panel_disable/enable=0/0。
+         *   - 场景 3 60 fps 全屏 mpv 防误降：encoder-0 vsync 活跃度 101% 锁定 MEDIA_60HZ (16.67 ms / 59.97 Hz)，underrun=0/0。
+         *   - 场景 4 边界与旧内核安全回归：DPMS off/on、tuned 联动、Family B 90 Hz 让位、pause/rollback 全通过；
+         *     重启回日常内核 7.4.0-rc2-erhai-dev 自动检测无 dpu_crtc_check_seamless_vfp 进入 STANDBY (switches=0, wakeups=0, 零闪烁)。
+         */
+        attribute daemonFootprint : String = "C epoll + native Wayland kde_output_management_v2, 368-536K RAM, 1 thread, MemoryMax=16M";
+        attribute channelLatencyMs : String = "native Wayland 2.20-10.69 ms (avg ~6.9 ms) vs kscreen-doctor 93-103 ms";
+        attribute staticAbPowerDelta : String = "3.446 W (120Hz) -> 2.397 W (auto 30Hz): -1.048 W (-30.4%) avg, -0.937 W (-31.7%) min";
+        attribute wakeupAndStress : String = "30->120Hz avg 17.29 ms (p95 20.10 ms), 22/22 cycles underrun=0/0, panel_disable=0";
+        attribute videoGuard60fps : String = "fullscreen 60fps mpv 10s idle -> locked MEDIA_60HZ (16.67 ms / 59.97 Hz, vsync 101%, underrun=0/0)";
+        attribute oldKernelStandby : String = "PASS on 7.4.0-rc2-erhai-dev: auto STANDBY (no_dpu_crtc_check_seamless_vfp), switches=0, wakeups=0";
+        attribute rollbackCommand : String = "sudo erhai-auto-dfps-ctl rollback";
+    }
+
     /* ==================== Comparison Assembly ==================== */
 
     part similarityAndPortingModel {
@@ -355,6 +380,7 @@ package LinuxAndroidSimilarityAndPortingMap {
         part p0b2Telemetry : P0b2VerifiedTelemetryBaseline;
         part p0cTelemetry : P0cVerifiedTelemetryBaseline;
         part p1aTelemetry : P1aVerifiedTelemetryBaseline;
+        part p1bTelemetry : P1bVerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }

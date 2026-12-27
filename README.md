@@ -4,6 +4,16 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.6.0 实机更新（P1-b 用户态自动空闲/视频无缝降刷守护进程 `erhai-auto-dfps`）
+
+在 P0-c（`7.4.0-rc2-p0c-vfp+` RAM-boot）+ P1-a（`erhai-input-boost` 运行中）基础上部署零依赖单二进制 C 守护进程 `erhai-auto-dfps`（`Memory: 368–536K`，1 线程，`IDLE_30HZ` 零轮询，源码归档于 `Crisping2536/ai-kb` `scripts/erhai-auto-dfps/`）：
+- **原生 Wayland 低开销通道**：直接通过持久 AF_UNIX socket 驱动 KWin `kde_output_management_v2` + `org_kde_kwin_dpms_manager`，单次切刷 **2.20–10.69 ms**（均值 ~6.9 ms，零 fork），较 `kscreen-doctor` CLI（93–103 ms）快 ~15 倍；
+- **静态阅读 A/B 15 s 整机功耗对照**（拔线放电 `72%`、亮度 70% / `1433`）：
+  - 固定 `120 Hz`（VBLANK `8.37 ms`，`qnm_mdp avg_bw = 4.84 GB/s`）：**`3.446 W` avg**（min `2.953 W`）；
+  - `erhai-auto-dfps` 自动降 `30 Hz`（VBLANK `33.34 ms`，`qnm_mdp avg_bw = 1.21 GB/s`）：**`2.397 W` avg**（min `2.016 W`）→ **`-1.048 W`（`-30.4%`）avg**、**`-0.937 W`（`-31.7%`）min**；
+- **交互唤醒与视频防误降**：22 轮 `30 ↔ 120 Hz` 压测唤醒均值 **17.29 ms**（p95 `20.10 ms`）、`underrun = 0/0`、`drm_panel_disable/enable = 0/0`；全屏 60 fps `mpv` 静置 10 s 经 DRM `encoder-0 vsync`（`101%`）稳锁 `MEDIA_60HZ`（`16.67 ms / 59.97 Hz`，`underrun = 0/0`）；
+- **边界与旧内核安全待命**：DPMS off/on、`tuned`（`erhai-performance` 锁 120 Hz）、Family B（90 Hz）手动让位、`pause/rollback` 全通过；重启回日常内核 `7.4.0-rc2-erhai-dev` 自动进入 `STANDBY`（`switches=0, wakeups=0`，零闪烁）。
+
 ## v0.5.0 实机更新（P0-c 同簇无缝 VFP Porch 动态切刷与零滞后带宽同步）
 
 在 `Crisping2536/linux-sm8750` 分支 `display/erhai-seamless-vfp-dfps`（`52a94dc77bbf`，基于 P0-b2 `b66345bca74a`，18 个文件 `+422/-20`，`checkpatch --strict --no-signoff` **0 error / 0 warning / 0 check**）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p0c-vfp+`，零内核异常）：
