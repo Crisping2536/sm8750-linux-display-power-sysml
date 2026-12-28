@@ -264,7 +264,7 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
             attribute :>> priority = "P2";
-            attribute :>> status = "In Progress (P2-a1 Done: e01f6ca37ab4, mpv ViG NV12 overlay verified -33%..-58% power & 70-85% GPU suspended @ 30Hz; P2-a2 Firefox & P2-b CABC Next)";
+            attribute :>> status = "In Progress (P2-a1 Promoted in erhai-daily-20261228 @ eb89148a32ec / 7.4.0-rc2-erhai-daily-261228+, mpv ViG NV12 overlay verified -33%..-58% power & 70-85% GPU suspended @ 30Hz; P2-a2 Firefox & P2-b CABC Next)";
             attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV modifier handling (P2-a2) + panel-novatek-nt36536 CABC sysfs (P2-b)";
             attribute :>> androidReferenceSource = "SurfaceFlinger/HWC ViG YUV Overlay + dtbo_a cabc-{off,ui,still,video} DSI LP commands";
             attribute :>> expectedPowerImpact = "Verified (P2-a1): H.264/AV1 1080p60 -2.30..-2.32 W (-53.5%..-57.8% vs gpu-next, -0.54..-0.64 W vs dmabuf no-ovl); 1080p30 GPU suspended 70-85%";
