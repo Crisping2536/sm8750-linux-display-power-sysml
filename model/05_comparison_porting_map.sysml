@@ -264,10 +264,10 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
             attribute :>> priority = "P2";
-            attribute :>> status = "Planned";
-            attribute :>> targetLinuxComponent = "KWin/Firefox DMABufSurfaceYUV modifier handling + panel-novatek-nt36536 CABC sysfs";
+            attribute :>> status = "In Progress (P2-a1 Done: e01f6ca37ab4, mpv ViG NV12 overlay verified -33%..-58% power & 70-85% GPU suspended @ 30Hz; P2-a2 Firefox & P2-b CABC Next)";
+            attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV modifier handling (P2-a2) + panel-novatek-nt36536 CABC sysfs (P2-b)";
             attribute :>> androidReferenceSource = "SurfaceFlinger/HWC ViG YUV Overlay + dtbo_a cabc-{off,ui,still,video} DSI LP commands";
-            attribute :>> expectedPowerImpact = "Medium-High — eliminates GPU YUV->RGB conversion during video playback and reduces LCD backlight draw via CABC";
+            attribute :>> expectedPowerImpact = "Verified (P2-a1): H.264/AV1 1080p60 -2.30..-2.32 W (-53.5%..-57.8% vs gpu-next, -0.54..-0.64 W vs dmabuf no-ovl); 1080p30 GPU suspended 70-85%";
         }
 
         part p3DpuUidleAndLlcc : PortingWorkPackage {
@@ -391,4 +391,28 @@ package LinuxAndroidSimilarityAndPortingMap {
         doc /* Android vs Linux 显示电源系统 P0-a 实测基线、四层相似度与原子化移植路线图 */
         expose LinuxAndroidSimilarityAndPortingMap::**;
     }
+
+    part def P2a1VerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-28 OPD2413 (7.4.0-rc2-p2a1-yuv+, RAM-boot, 拔线放电 USB=0, CAP=79%, 恒定亮度 BL=467/2047)
+         * P2-a1 DPU COLOR_ENCODING/COLOR_RANGE (e01f6ca37ab4, 1:1 LKML 02049.html) + mpv ViG 硬件 Overlay 实机基线：
+         *   - DRM 平面属性：全部 10 个虚拟平面暴露 COLOR_ENCODING (BT.601/BT.709, 默认 BT.601) 与 COLOR_RANGE (Limited/Full, 默认 Limited)。
+         *   - KWin 6.6.7 门控根因：colorpipeline.cpp:82 为 Limited 范围插入 ColorClamp、为 bt.1886->gamma2.2 插入 TF 转换，
+         *     在无 DRM COLOR_PIPELINE 驱动上阻断直通；使用 --vf=format=colorlevels=full:gamma=gamma2.2 后立即命中 plane[70] (NV12, sspp_0+sspp_1)。
+         *   - 纯电池 A/B 功耗 (10 s @ 2 Hz, 全 14 组 underrun=0/0; Idle 30Hz=1.288 W / 60Hz=1.570 W)：
+         *     * H.264 1080p30: 1.976 W (gpu-next) -> 1.455 W (dmabuf no-ovl) -> 1.323 W (ViG Ovl, gpu_susp 85.0%, -33.0%)
+         *     * H.264 1080p60: 3.978 W (gpu-next) -> 2.219 W (dmabuf no-ovl) -> 1.679 W (ViG Ovl, 251 MHz, -57.8% / -24.3%)
+         *     * AV1   1080p30: 2.476 W (gpu-next) -> 1.716 W (dmabuf no-ovl) -> 1.645 W (ViG Ovl, gpu_susp 70.0%, -33.6%)
+         *     * AV1   1080p60: 4.325 W (gpu-next) -> 2.651 W (dmabuf no-ovl) -> 2.010 W (ViG Ovl, 242 MHz, -53.5% / -24.2%)
+         *   - 边界回归：窗口化硬件缩放 + 30<->60 Hz 动态切刷稳锁 plane[70] NV12 (underrun=0/0)；4K HDR BT.2020 安全回落 plane[46] AR30；
+         *     s2idle (rtcwake -m mem -s 8) 唤醒后立即可重新命中 plane[70] NV12。
+         */
+        attribute kernelBranch : String = "display/dpu-plane-color-props (e01f6ca37ab4, 1:1 LKML 02049.html)";
+        attribute vigOverlayPlane : String = "plane[70] NV12 (modifier=0x0, imported=yes, dual ViG sspp_0+sspp_1)";
+        attribute h264PowerDelta : String = "1080p30: 1.976->1.323 W (-33.0%, gpu_susp 85%); 1080p60: 3.978->1.679 W (-57.8%)";
+        attribute av1PowerDelta : String = "1080p30: 2.476->1.645 W (-33.6%, gpu_susp 70%); 1080p60: 4.325->2.010 W (-53.5%)";
+        attribute underrunCount : Integer = 0;
+        attribute hdrAndSuspendRegression : String = "PASS (4K BT.2020 -> AR30 GPU fallback; s2idle resume -> ViG NV12 re-latch)";
+    }
+
 }

@@ -4,6 +4,17 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.7.0 实机更新（P2-a1 DPU `COLOR_ENCODING`/`COLOR_RANGE` 与 `mpv` ViG 硬件 Overlay 零拷贝验证）
+
+在 `Crisping2536/linux-sm8750` 独立单主题分支 `display/dpu-plane-color-props`（`e01f6ca37ab4e8d80170731a75706051d5700d85`，基于 `main` `e87020348141`，1:1 回移上游 LKML `02049.html`，BT.601 + BT.709 Limited/Full，不含 BT.2020）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p2a1-yuv+`，零内核异常）：
+- **DRM 平面属性与 ViG 直通**：全部 10 个虚拟平面暴露 `COLOR_ENCODING` / `COLOR_RANGE`；定位 KWin `6.6.7`（`colorpipeline.cpp:82`）对 Limited 范围插入 `ColorClamp` 及 `bt.1886 -> gamma2.2` TF 转换阻断直通的根因，配合 `--vf=format=colorlevels=full:gamma=gamma2.2` 后 `mpv --hwdec=vaapi --vo=dmabuf-wayland` 成功命中 `plane[70]` `NV12`（双 ViG 管线 `sspp_0 + sspp_1`）；
+- **拔线纯电池放电三方 A/B 实测**（`USB=0`、`CAP=79%`、恒定亮度 `BL=467/2047`、10 s @ 2 Hz、全 14 组 `intf:1/2 underrun = 0/0`；空载 `30 Hz = 1.288 W`、`60 Hz = 1.570 W`）：
+  - **H.264 1080p30**：`1.976 W`（`gpu-next`）→ `1.455 W`（`dmabuf` 无直通）→ **`1.323 W`**（ViG 直通，Adreno GPU **`85.0%` `suspended`**，较 `gpu-next` **-33.0%**）；
+  - **H.264 1080p60**：`3.978 W` → `2.219 W` → **`1.679 W`**（较 `gpu-next` **-57.8%**，较 `dmabuf` 无直通 **-24.3%**）；
+  - **AV1 1080p30**：`2.476 W` → `1.716 W` → **`1.645 W`**（Adreno GPU **`70.0%` `suspended`**，较 `gpu-next` **-33.6%**）；
+  - **AV1 1080p60**：`4.325 W` → `2.651 W` → **`2.010 W`**（较 `gpu-next` **-53.5%**，较 `dmabuf` 无直通 **-24.2%**）；
+- **边界与回归**：窗口化硬件缩放 + `30 ↔ 60 Hz` 播放中无缝切刷稳锁 `plane[70]` `NV12`（`0/0`）；4K HDR `BT.2020` 安全回落 `plane[46]` `AR30`；`s2idle` 唤醒后即刻重新命中 ViG Overlay。
+
 ## v0.6.0 实机更新（P1-b 用户态自动空闲/视频无缝降刷守护进程 `erhai-auto-dfps`）
 
 在 P0-c（`7.4.0-rc2-p0c-vfp+` RAM-boot）+ P1-a（`erhai-input-boost` 运行中）基础上部署零依赖单二进制 C 守护进程 `erhai-auto-dfps`（`Memory: 368–536K`，1 线程，`IDLE_30HZ` 零轮询，源码归档于 `Crisping2536/ai-kb` `scripts/erhai-auto-dfps/`）：
