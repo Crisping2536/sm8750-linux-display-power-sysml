@@ -4,6 +4,20 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.9.0 实机更新（P2-a3 KWin `6.6.7` + Firefox + VA-API 零拷贝 ViG Overlay 全链路闭环上线）
+
+在日常内核 `7.4.0-rc2-erhai-daily-261228+`（`eb89148a32ec`）上彻底打通 Firefox 与 `mpv` 标准 `BT.709 Limited` 视频的 DPU `plane[70]` 双 ViG 硬件 Overlay 零拷贝直通，并已保留为日常生产配置：
+- **四处跨栈根因修复与部署**：
+  1. **KWin `6.6.7`（`4:6.6.7-0ubuntu0.1+erhai1`，`apt-mark hold`）**：`Crisping2536/kwin-erhai-overlay-patch`（`main` @ `c9880b80a6e6`）在目标 DRM 平面具备硬件 `COLOR_RANGE=Limited` 时跳过软件 `ColorClamp`，并在无 DRM 1D LUT 时通过显式开关 `KWIN_DRM_ALLOW_SDR_BT1886_OVERLAY=1`（`~/.config/environment.d/96-kwin-overlay.conf`）放行 SDR `BT.1886 ≈ gamma2.2` 直通（默认关闭，原厂回滚包保留在 `/var/backups/kwin-stock-6.6.7/`）；
+  2. **Firefox `FFmpegVideoFramePool` 错帧跳动修复**：`Crisping2536/firefox`（`fix/dmabuf-yuv-plane-modifiers` @ `0854c46688f6`）改按内核 DMA-BUF `fstat().st_ino`（`ComputeDMABufKey`）复用 `DMABufSurfaceYUV`，解决 `qualcomm-iris-vaapi` Direct 模式复用 `VASurfaceID` 导致 `BorrowExternalBuffer()` 命中过期 `wl_buffer` 的问题；
+  3. **Firefox `NativeLayerWaylandExternal` 表面钉死泄漏修复**：`BorrowExternalBuffer()` 缓存命中入口主动全量清扫 `CheckForRecycle()` 并将 `sMaxWaylandBufferHolders` 由 `30` 增至 `36`（`/opt/firefox-custom/libxul.so`，`pad-linux-fixes.js` 已正式启用 `true/true`）；
+  4. **`qualcomm-iris-vaapi` AV1 捕获池扩容**：`Crisping2536/qualcomm-iris-vaapi`（`fix/av1-capture-pool-32` @ `4fcbda4cb093`）将 `kUndeclaredSurfaceCount` 从 `17`（`pool=21`）提高至 `28`（`pool=32`，ARM64 原生单测 **39/39 PASS**），消除 AV1 播放 6–8 s 时的 `surface sync timeout`；
+- **稳定性与纯电池终极 A/B 功耗验收**（`USB=0`、`WLS=0`、`BL=467/2047`、2 Hz、`erhai-auto-dfps` + `erhai-input-boost` 均 `active`，4 路 `BT.709 Limited` 全项 `plane[70]` **100%**、`0` 超时、`0` 跳帧、`underrun = 0/0`）：
+  - **H.264 1080p30**：`2.427 W`（P2-a2 GL）→ **`1.669 W`**（**`-0.758 W / -31.2%`**）；
+  - **H.264 1080p60**：`1.965 W` → **`1.576 W`**（**`-0.389 W / -19.8%`**，低于 `mpv` 基线 `1.679 W`）；
+  - **AV1 1080p30**：`1.720 W`（同场 OFF `1.718 W`）→ **`1.623 W`**（**`-0.097 W / -5.6%`**）；
+  - **AV1 1080p60**：`1.999 W`（同场 OFF `1.981 W`）→ **`1.672 W`**（**`-0.327 W / -16.4%`**，GPU 均频 `191.3 → 160.0 MHz`，低于 `mpv` 基线 `2.010 W`）。
+
 ## v0.8.0 实机更新（P2-a2 Firefox `DMABufSurfaceYUV` 修复、`qualcomm-iris-vaapi#30` 对齐与 KWin Gate 2 因果隔离）
 
 在日常内核 `7.4.0-rc2-erhai-daily-261228+`（`erhai-daily-20261228` @ `eb89148a32ec`）上完成 P2-a2 全链路验证：

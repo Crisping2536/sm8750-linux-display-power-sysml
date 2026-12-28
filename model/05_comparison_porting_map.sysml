@@ -264,10 +264,10 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
             attribute :>> priority = "P2";
-            attribute :>> status = "In Progress (P2-a1 Promoted in erhai-daily-20261228; P2-a2 Done: qualcomm-iris-vaapi#30 @ 60333c4f4f89 + Firefox DMABufSurfaceYUV fix @ 1aa9311fc376, Full+sRGB hits plane[70] ViG NV12; Gate 2 confirms P2-a3 KWin 6.6.7 Next, then P2-b CABC)";
-            attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV modifier fix (P2-a2 Done) + KWin 6.6.7 Limited/BT.1886 overlay gate (P2-a3 Next) + panel-novatek-nt36536 CABC sysfs (P2-b)";
+            attribute :>> status = "In Progress (P2-a Complete & Live in Production: P2-a1..P2-a3 all verified, Firefox H.264/AV1 1080p30/60 100% plane[70] ViG NV12, 1.576-1.672 W @ 60fps; P2-b XN242 CABC Next)";
+            attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV/st_ino/CheckForRecycle (P2-a2/a3 Done) + qualcomm-iris-vaapi pool=32 (P2-a3 Done) + KWin 6.6.7 Limited/BT.1886 overlay patch (P2-a3 Done) + panel-novatek-nt36536 CABC sysfs (P2-b Next)";
             attribute :>> androidReferenceSource = "SurfaceFlinger/HWC ViG YUV Overlay + dtbo_a cabc-{off,ui,still,video} DSI LP commands";
-            attribute :>> expectedPowerImpact = "Verified (P2-a1): H.264/AV1 1080p60 -2.30..-2.32 W (-53.5%..-57.8% vs gpu-next, -0.54..-0.64 W vs dmabuf no-ovl); 1080p30 GPU suspended 70-85%";
+            attribute :>> expectedPowerImpact = "Verified (P2-a1..a3): mpv 1080p60 -53.5%..-57.8% vs gpu-next; Firefox BT.709 Limited 100% plane[70] ViG NV12: H.264 1080p30 1.669 W (-31.2%), 1080p60 1.576 W (-19.8%), AV1 1080p30 1.623 W (-5.6%), 1080p60 1.672 W (-16.4%, GPU 160 MHz)";
         }
 
         part p3DpuUidleAndLlcc : PortingWorkPackage {
@@ -383,6 +383,7 @@ package LinuxAndroidSimilarityAndPortingMap {
         part p1bTelemetry : P1bVerifiedTelemetryBaseline;
         part p2a1Telemetry : P2a1VerifiedTelemetryBaseline;
         part p2a2Telemetry : P2a2VerifiedTelemetryBaseline;
+        part p2a3Telemetry : P2a3VerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }
@@ -442,6 +443,33 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute gate2DirectHitProof : String = "BT.709 Full + sRGB -> plane[70] NV12 mod=0x0 dual ViG sspp_0+sspp_1 (underrun=0/0)";
         attribute blockedAr30PowerPenalty : String = "+35.6%..+56.3% vs OFF (GPU 160 -> 314-417 MHz) due to KWin colorpipeline.cpp:82 Limited+BT.1886 gate";
         attribute nextAction : String = "P2-a3: KWin 6.6.7 skip ColorClamp on HW COLOR_RANGE=Limited + opt-in SDR BT.1886~gamma2.2 overlay passthrough";
+    }
+
+
+    part def P2a3VerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-28 OPD2413 (7.4.0-rc2-erhai-daily-261228+, 拔线放电 USB=0, WLS=0, BL=467/2047, 2 Hz)
+         * P2-a3 KWin 6.6.7 + Firefox + qualcomm-iris-vaapi 全链路 ViG Overlay 生产验收基线：
+         *   - KWin 6.6.7 (4:6.6.7-0ubuntu0.1+erhai1, apt-mark hold, 原厂回滚包 /var/backups/kwin-stock-6.6.7/):
+         *     Crisping2536/kwin-erhai-overlay-patch (c9880b80a6e6) 跳过硬件 COLOR_RANGE=Limited 软件 ColorClamp，
+         *     并经 96-kwin-overlay.conf (KWIN_DRM_ALLOW_SDR_BT1886_OVERLAY=1, 默认关闭) 放行 SDR BT.1886~gamma2.2 直通。
+         *   - Firefox (Crisping2536/firefox fix/dmabuf-yuv-plane-modifiers @ 0854c46688f6, pad-linux-fixes.js true/true):
+         *     FFmpegVideoFramePool 改按内核 DMA-BUF fstat().st_ino (ComputeDMABufKey) 复用，消除 Direct 模式错帧跳动；
+         *     NativeLayerWaylandExternal::BorrowExternalBuffer() 缓存命中主动清扫 CheckForRecycle() 且 sMaxWaylandBufferHolders=36。
+         *   - qualcomm-iris-vaapi (Crisping2536/qualcomm-iris-vaapi fix/av1-capture-pool-32 @ 4fcbda4cb093, 单测 39/39 PASS):
+         *     kUndeclaredSurfaceCount 17->28 (pool=32)，彻底消除 AV1 6-8s exportSurfaceHandle surface sync timeout。
+         *   - 纯电池 A/B 实测 (4 路 BT.709 Limited 100% 命中 plane[70], 0 超时, 0 跳帧, underrun=0/0):
+         *     * H.264 1080p30: 2.427 W -> 1.669 W (-0.758 W / -31.2%)
+         *     * H.264 1080p60: 1.965 W -> 1.576 W (-0.389 W / -19.8%, 低于 mpv 基线 1.679 W)
+         *     * AV1   1080p30: 1.720 W (同场 OFF 1.718 W) -> 1.623 W (-0.097 W / -5.6%)
+         *     * AV1   1080p60: 1.999 W (同场 OFF 1.981 W) -> 1.672 W (-0.327 W / -16.4%, GPU 191.3->160.0 MHz, 低于 mpv 2.010 W)
+         */
+        attribute kwinPatchCommit : String = "Crisping2536/kwin-erhai-overlay-patch@c9880b80a6e6 (4:6.6.7-0ubuntu0.1+erhai1)";
+        attribute firefoxCommit : String = "Crisping2536/firefox fix/dmabuf-yuv-plane-modifiers@0854c46688f6 (st_ino + CheckForRecycle)";
+        attribute vaapiPoolCommit : String = "Crisping2536/qualcomm-iris-vaapi fix/av1-capture-pool-32@4fcbda4cb093 (pool=32, 39/39 PASS)";
+        attribute overlayHitRate : String = "100% plane[70] NV12 across H.264/AV1 1080p30/60 BT.709 Limited (0 timeout, 0 jump, underrun=0/0)";
+        attribute firefoxPowerMeasured : String = "H.264 1080p30 1.669 W (-31.2%), 1080p60 1.576 W (-19.8%), AV1 1080p30 1.623 W (-5.6%), 1080p60 1.672 W (-16.4%, GPU 160 MHz)";
+        attribute productionStatus : String = "GO — Live in daily production (pad-linux-fixes.js true/true, 96-kwin-overlay.conf enabled)";
     }
 
 }
