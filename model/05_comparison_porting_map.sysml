@@ -264,8 +264,8 @@ package LinuxAndroidSimilarityAndPortingMap {
 
         part p2ZeroCopyYuvAndCabc : PortingWorkPackage {
             attribute :>> priority = "P2";
-            attribute :>> status = "In Progress (P2-a1 Promoted in erhai-daily-20261228 @ eb89148a32ec / 7.4.0-rc2-erhai-daily-261228+, mpv ViG NV12 overlay verified -33%..-58% power & 70-85% GPU suspended @ 30Hz; P2-a2 Firefox & P2-b CABC Next)";
-            attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV modifier handling (P2-a2) + panel-novatek-nt36536 CABC sysfs (P2-b)";
+            attribute :>> status = "In Progress (P2-a1 Promoted in erhai-daily-20261228; P2-a2 Done: qualcomm-iris-vaapi#30 @ 60333c4f4f89 + Firefox DMABufSurfaceYUV fix @ 1aa9311fc376, Full+sRGB hits plane[70] ViG NV12; Gate 2 confirms P2-a3 KWin 6.6.7 Next, then P2-b CABC)";
+            attribute :>> targetLinuxComponent = "drm/msm dpu1 COLOR_ENCODING/COLOR_RANGE (P2-a1 Done) + Firefox DMABufSurfaceYUV modifier fix (P2-a2 Done) + KWin 6.6.7 Limited/BT.1886 overlay gate (P2-a3 Next) + panel-novatek-nt36536 CABC sysfs (P2-b)";
             attribute :>> androidReferenceSource = "SurfaceFlinger/HWC ViG YUV Overlay + dtbo_a cabc-{off,ui,still,video} DSI LP commands";
             attribute :>> expectedPowerImpact = "Verified (P2-a1): H.264/AV1 1080p60 -2.30..-2.32 W (-53.5%..-57.8% vs gpu-next, -0.54..-0.64 W vs dmabuf no-ovl); 1080p30 GPU suspended 70-85%";
         }
@@ -381,6 +381,8 @@ package LinuxAndroidSimilarityAndPortingMap {
         part p0cTelemetry : P0cVerifiedTelemetryBaseline;
         part p1aTelemetry : P1aVerifiedTelemetryBaseline;
         part p1bTelemetry : P1bVerifiedTelemetryBaseline;
+        part p2a1Telemetry : P2a1VerifiedTelemetryBaseline;
+        part p2a2Telemetry : P2a2VerifiedTelemetryBaseline;
         part scorecard : CrossStackSimilarityScorecard;
         part roadmap : PortingRoadmap;
     }
@@ -413,6 +415,33 @@ package LinuxAndroidSimilarityAndPortingMap {
         attribute av1PowerDelta : String = "1080p30: 2.476->1.645 W (-33.6%, gpu_susp 70%); 1080p60: 4.325->2.010 W (-53.5%)";
         attribute underrunCount : Integer = 0;
         attribute hdrAndSuspendRegression : String = "PASS (4K BT.2020 -> AR30 GPU fallback; s2idle resume -> ViG NV12 re-latch)";
+    }
+
+
+    part def P2a2VerifiedTelemetryBaseline {
+        doc /*
+         * 2026-12-28 OPD2413 (7.4.0-rc2-erhai-daily-261228+, 拔线放电 USB=0, CAP=62%, 恒定亮度 BL=467/2047)
+         * P2-a2 Firefox DMABufSurfaceYUV 修复 + qualcomm-iris-vaapi#30 对齐 + KWin Gate 2 因果隔离基线：
+         *   - qualcomm-iris-vaapi#30: Crisping2536/qualcomm-iris-vaapi main fast-forward 至 60333c4f4f89，
+         *     ARM64 原生编译 (163/163) 部署至 /usr/local/lib/iris-vaapi/v4l2_drv_video.so，mpv AV1 ViG Overlay 无回归。
+         *   - Firefox 修复: Crisping2536/firefox fix/dmabuf-yuv-plane-modifiers (1aa9311fc376, DMABufSurface.{h,cpp} +111/-27, 0 告警)，
+         *     统一多平面 modifier + DRM_FORMAT_MOD_LINEAR 回退 + CreateWlBuffer() 防线；HW VA-API 与 SW 软解对抗
+         *     (H.264 432/432f / AV1 275/275f, 双平面统一 QCOM_TILED3 0x500000000000003) 均 0 Protocol Error 4 / 0 underrun。
+         *   - Gate 2 三组因果隔离：BT.709 Full + sRGB 在 Firefox NativeLayerWayland 下直接命中 plane[70] (NV12 mod=0x0, 双 ViG sspp_0+sspp_1)；
+         *     标准 BT.709 Limited + BT.1886 仅被 KWin 6.6.7 (colorpipeline.cpp:82 ColorClamp + BT.1886->gamma2.2) 拦截并退化为 10-bit AR30 GPU 合成。
+         *   - 纯电池 A/B 功耗 (45s @ 2 Hz, NativeLayerWayland OFF AR24 vs ON blocked AR30):
+         *     * H.264 1080p30: 2.427 W -> 3.351 W (+38.1%, GPU 170.3->314.1 MHz)
+         *     * H.264 1080p60: 1.965 W -> 2.689 W (+36.8%, GPU 160.0->354.2 MHz)
+         *     * AV1   1080p30: 1.720 W -> 2.689 W (+56.3%, GPU 160.0->416.6 MHz)
+         *     * AV1   1080p60: 1.999 W -> 2.711 W (+35.6%, GPU 160.0->400.5 MHz)
+         *   - 生产策略：保留修复后的 libxul.so，pad-linux-fixes.js 暂保持 false/false，待 P2-a3 (KWin 6.6.7) 落地后启用。
+         */
+        attribute vaapiCommit : String = "Crisping2536/qualcomm-iris-vaapi@60333c4f4f89 (upstream PR #30 merged)";
+        attribute firefoxFixCommit : String = "Crisping2536/firefox fix/dmabuf-yuv-plane-modifiers@1aa9311fc376";
+        attribute swDecodeStressResult : String = "PASS (H.264 432/432f, AV1 275/275f, unified QCOM_TILED3, 0 ERR4, 0 underrun)";
+        attribute gate2DirectHitProof : String = "BT.709 Full + sRGB -> plane[70] NV12 mod=0x0 dual ViG sspp_0+sspp_1 (underrun=0/0)";
+        attribute blockedAr30PowerPenalty : String = "+35.6%..+56.3% vs OFF (GPU 160 -> 314-417 MHz) due to KWin colorpipeline.cpp:82 Limited+BT.1886 gate";
+        attribute nextAction : String = "P2-a3: KWin 6.6.7 skip ColorClamp on HW COLOR_RANGE=Limited + opt-in SDR BT.1886~gamma2.2 overlay passthrough";
     }
 
 }

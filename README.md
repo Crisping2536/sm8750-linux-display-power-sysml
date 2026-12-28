@@ -4,6 +4,16 @@
 
 本仓库与 Android 侧参考模型 **[`Crisping2536/sm8750-display-power-sysml`](https://github.com/Crisping2536/sm8750-display-power-sysml)** 保持严格 **1:1 四层同构、共轭端口契约与需求编号对齐**。
 
+## v0.8.0 实机更新（P2-a2 Firefox `DMABufSurfaceYUV` 修复、`qualcomm-iris-vaapi#30` 对齐与 KWin Gate 2 因果隔离）
+
+在日常内核 `7.4.0-rc2-erhai-daily-261228+`（`erhai-daily-20261228` @ `eb89148a32ec`）上完成 P2-a2 全链路验证：
+- **`qualcomm-iris-vaapi#30` 上游对齐**：`Crisping2536/qualcomm-iris-vaapi` `main` fast-forward 至上游合并提交 `60333c4f4f89`，ARM64 原生编译（163/163）部署至 `/usr/local/lib/iris-vaapi/v4l2_drv_video.so`（`95-iris-av1.conf` 启用 `V4L2_VA_UNVERIFIED_PLATFORM=1`、`V4L2_VA_AV1_FORCE_SHOWN=1`），`mpv` AV1 `plane[70]` ViG Overlay 无回归；
+- **Firefox Protocol Error 4 根因修复**：`Crisping2536/firefox` 分支 `fix/dmabuf-yuv-plane-modifiers`（`1aa9311fc376`，`DMABufSurface.{h,cpp}` `+111/-27`，增量构建 0 告警）统一多平面 modifier 并提供 `DRM_FORMAT_MOD_LINEAR` 回退与 `CreateWlBuffer()` 防线；HW VA-API 与 SW 软解对抗（H.264 432/432 帧、AV1 275/275 帧，双平面统一 `QCOM_TILED3`）均实现 `0 Protocol Error 4`、`0 花屏`、`0/0 underrun`；
+- **Gate 2 三组因果隔离（确认推进 P2-a3 KWin `6.6.7`）**：
+  - `BT.709 Full + sRGB` 片源在 Firefox `NativeLayerWayland` 下**直接命中 `plane[70]`**（`NV12 mod=0x0`、`imported=yes`、双 ViG `sspp_0+sspp_1`、`underrun=0/0`）；
+  - 标准网页视频（`BT.709 Limited + BT.1886`）仅被 KWin `6.6.7`（`colorpipeline.cpp:82` `ColorClamp` + `BT.1886 -> gamma2.2` TF）拦截并退化为 10-bit `AR30` GPU 合成，导致纯电池功耗反增 `+35.6% ~ +56.3%`（`2.427 -> 3.351 W` / `1.965 -> 2.689 W` / `1.720 -> 2.689 W` / `1.999 -> 2.711 W`，GPU 均频 `160 -> 314–417 MHz`）；
+  - 日常配置保留修复后的 `libxul.so`，暂将 `pad-linux-fixes.js` 保持 `false/false`，待 **P2-a3**（KWin `6.6.7` 补丁）落地后开启。
+
 ## v0.7.0 实机更新（P2-a1 DPU `COLOR_ENCODING`/`COLOR_RANGE` 与 `mpv` ViG 硬件 Overlay 零拷贝验证）
 
 在 `Crisping2536/linux-sm8750` 独立单主题分支 `display/dpu-plane-color-props`（`e01f6ca37ab4e8d80170731a75706051d5700d85`，基于 `main` `e87020348141`，1:1 回移上游 LKML `02049.html`，BT.601 + BT.709 Limited/Full，不含 BT.2020）完成非破坏性 RAM-boot 实机验证（`7.4.0-rc2-p2a1-yuv+`，零内核异常）：
