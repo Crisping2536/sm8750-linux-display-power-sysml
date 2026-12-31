@@ -1,10 +1,10 @@
 package LinuxDisplayPowerArchitecture {
     doc /*
-     * Module 3: Four-Layer Logical & Physical Architecture, Typed Conjugated Ports (ICD)
-     * and Requirement Allocation (satisfy) — Mainline Linux (7.4.0-rc2-erhai-dev drm/msm + KWin Wayland).
-     *
-     * v0.2.0 同步 P0-a 实机发现：补充 2-LM vs Android 4-LM 拓扑差距、575 MHz NOM_L1 封顶裁剪 144 Hz、
-     * 以及 dpu_plane.c vtotal*fps 缺陷导致 30/60/120 Hz 全锁 5,977,055 kBps 的实测属性。
+     * 03_architecture_icd.sysml
+     * =========================================================================
+     * OnePlus Pad 2 Pro (OPD2413 / SM8750) 日常生产内核 (erhai-daily-20261231)
+     * 与 KWin 6.6.7+erhai6 显示功耗系统 4 层逻辑架构、接口控制定义 (ICD) 与 14 项需求分配。
+     * 严格保留与 Android SDE 模型 (DisplayPowerArchitectureAndICD) 的 1:1 端口、连线与分配槽位对齐。
      */
 
     private import ScalarValues::*;
@@ -14,219 +14,285 @@ package LinuxDisplayPowerArchitecture {
     private import LinuxDisplayPowerRequirements::SR_DRV_Baseline::*;
     private import LinuxDisplayPowerRequirements::SR_POWER_Baseline::*;
 
-    /* ==================== Interface Items (与 Android 模型完全对齐) ==================== */
-
+    // =========================================================================
+    // 1. 跨层流转项 (Item Definitions — 与 Android 模型 1:1 对齐)
+    // =========================================================================
     item def AtomicFrameCommit {
-        doc /* KWin Wayland 通过 DRM Atomic KMS 提交的合成帧（当前 Firefox 经 WebRender 转为 AR30 UBWC RGB） */
+        doc /* DRM Atomic 帧提交：含 Primary 图层 (mutable zpos=127)、双 ViG NV12 零拷贝覆盖/底层 (plane[70], zpos=0, BT.601/709 Limited/Full) 及可选无 ALLOW_MODESET 的 Seamless MODE_ID。 */
     }
 
     item def RefreshRateAndPowerDirective {
-        doc /* DRM modeset（日常 120/90 Hz；P0-a 实机 6 档 120/90/60/50/48/30 Hz）与 DPMS on/off 指令 */
+        doc /* 刷新率、CABC 与功耗指令：含 KWin DrmSeamlessDrrController 模式选择、org.kde.KWin.SeamlessModeTest.drrStateChanged 信号、UPower PowerProfiles 与 DPMS 状态。 */
     }
 
     item def DsiVideoDscStream {
-        doc /* 双路 4-lane MIPI-DSI Video Mode DSC 1.2 压缩像素流（bitclk 1.3626 GHz, byte0 170.32 MHz） */
+        doc /* 双 DSI 4-lane Video Mode + DSC 1.2 (3:1, 8 bpp) 高速像素流，单 PLL 恒定 bitclk=1,362,553,947 Hz，经双缓冲 H/V Porch 寄存器在 VSYNC 边界无黑屏切换。 */
     }
 
     item def DcsLpControlCmd {
-        doc /* panel-novatek-nt36536 在 DSI LP 模式下发的开关屏 DCS 命令（当前未发 CABC 命令） */
+        doc /* 主 DSI 链路 LP 模式 MIPI DCS 控制指令：面板初始化/亮灭屏及 XN242 CABC 模式切换 (0xff 0x10; 0xfb 0x01; 0x55 0x00..0x03)。 */
     }
 
     item def BacklightBrightnessCmd {
-        doc /* 经 /sys/class/backlight/backlight 写入 KTZ8868 的亮度值（0–2047） */
+        doc /* I2C 背光亮度指令 (0..2047) 经 PowerDevil / ALS 写入双 KTZ8868，硬件内部与面板 CABC PWM 信号相乘 (BL_CFG1=0xB3)。 */
     }
 
     item def DpuClockVote {
-        doc /* disp_cc_mdss_mdp_clk（2-LM 全 6 档实测均 575 MHz，上限 575 MHz NOM_L1，对比 Android 4-LM 337 MHz SVS） */
+        doc /* DPU 核心时钟投票：2-LM mode_clk 减半 + 1.05x 冗余系数，映射 7 档 DISPCC OPP (156/207/337/417/532/575/660 MHz TURBO)，息屏经 clk_branch2_ops 归零。 */
     }
 
     item def IccBandwidthVote {
-        doc /* 向 qnm_mdp@1780000 提交的带宽投票（P0-a 实测 Family A=5,977,055 kBps, Family B=4,182,589 kBps, peak=800,000 kBps） */
+        doc /* RPMh Interconnect 带宽投票：DPU qnm_mdp 分离帧均 AB (1.20x) 与每管线 IB (floor 800,000 kBps)，叠加 Iris VPU 3.5 video-mem 动态 FPS 投票。 */
     }
 
     item def GdscPowerRequest {
-        doc /* pm_runtime 驱动的 MDSS/DPU GDSC 电源域开关请求 */
+        doc /* 电源域开关请求：MDSS GDSC 亮灭屏塌陷与 arm-smmu runtime suspend clk_bulk_disable_unprepare() 释放 gpucc/MX/CX 电源轨。 */
     }
 
     item def DdrOppControlSignal {
-        doc /* RPMh 聚合后下发至 LPDDR5X 的频点控制（P0-a 全 6 档亮屏 1708 MHz 占 68.6%-98.8%，s2idle 进入 LPM 0xd4） */
+        doc /* RPMh BCM 汇总生成的 LPDDR5X 频点控制信号 (200/547/1353/1708 MHz 活动态及 s2idle 0xd4 LPM)。 */
     }
 
-    /* ==================== Typed Ports (与 Android 5 组共轭端口 1:1 对齐) ==================== */
-
+    // =========================================================================
+    // 2. 跨层接口端口定义 (Port Definitions — 与 Android 模型 1:1 对齐)
+    // =========================================================================
     port def UserspaceToDriverPort {
-        doc /* Layer 2 -> Layer 3：DRM Atomic KMS 帧提交、Overlay 平面分配与 modeset/DPMS 接口 */
-        out item commit : AtomicFrameCommit;
-        out item directive : RefreshRateAndPowerDirective;
+        out item frameCommit : AtomicFrameCommit;
+        out item policyDirective : RefreshRateAndPowerDirective;
     }
 
     port def DsiLinkPort {
-        doc /* Layer 3 -> Layer 1：双路 4-lane DSI Video Mode DSC 像素流与 LP DCS 命令接口 */
         out item videoStream : DsiVideoDscStream;
         out item dcsCmd : DcsLpControlCmd;
     }
 
     port def BacklightControlPort {
-        doc /* Layer 3/2 -> Layer 1：Linux backlight 子系统 -> KTZ8868 IC 接口 */
         out item blCmd : BacklightBrightnessCmd;
     }
 
     port def PowerVotePort {
-        doc /* Layer 3 -> Layer 4：DPU 时钟、ICC 带宽与 GDSC 电源域投票接口 */
         out item clkVote : DpuClockVote;
         out item bwVote : IccBandwidthVote;
         out item gdscReq : GdscPowerRequest;
     }
 
     port def RpmhToDdrPort {
-        doc /* Layer 4 内部：RPMh/ICC 聚合器 -> LPDDR5X 内存控制器接口 */
         out item ddrOpp : DdrOppControlSignal;
     }
 
-    /* ==================== Layer 2: Linux Userspace Policy ==================== */
-
+    // =========================================================================
+    // 3. Layer 2: 用户态策略与合成层 (Userspace Policy Layer)
+    // =========================================================================
     part def KwinWaylandCompositor {
-        doc /* KDE Plasma 6.6.7 KWin Wayland（KWIN_USE_OVERLAYS=1）：支持 RGB 硬件 Overlay，但 Firefox 多平面 YUV modifier 冲突导致视频需 GPU 转 RGB */
-        attribute zeroCopyYuvOverlay : Boolean = false;
-        attribute rgbOverlayEnabled : Boolean = true;
-        port toDriver : UserspaceToDriverPort;
+        doc /*
+         * KWin 6.6.7 (4:6.6.7-0ubuntu0.1+erhai6, quilt 0003-0009)：
+         * 1) 0003-0006：硬件 Limited YUV + SDR BT.1886 覆盖层、Primary 可变 zpos=127 窗口底层、
+         *    PreferEfficiency 分数缩放偶对齐、全屏 UI Z-order 防反转保护；
+         * 2) 0007：DrmOutput::setSeamlessMode() 无 ALLOW_MODESET 原子提交；
+         * 3) 0009：D-Bus /SeamlessModeTest (org.kde.KWin.SeamlessModeTest.drrStateChanged) 去重状态广播。
+         */
+        attribute packageVersion : String = "4:6.6.7-0ubuntu0.1+erhai6";
+        attribute overlayEnvEnabled : Boolean = true;
+        attribute zeroCopyYuvOverlay : Boolean = true;
+        attribute primaryMutableZpos : Integer = 127;
+        attribute seamlessModeSwitchEnabled : Boolean = true;
     }
 
-    part def StaticDisplayModeControl {
-        doc /* KScreen / KWin 刷新率控制（对应 Android DisplayModeDirector）：P0-a 暴露 6 档手动切换，Vrr: incapable，无空闲/视频自动降刷 */
-        attribute dailyRatesHz : String = "120,90";
-        attribute p0aExposedRatesHz : String = "120,90,60,50,48,30";
-        attribute autoDfpsEnabled : Boolean = false;
+    part def KwinSeamlessDrrAndCabcPolicy {
+        doc /*
+         * KWin 原生 Seamless DRR 调度器 (0008, DrmSeamlessDrrController) 与 erhai-cabc-drr.service (架构 B1+)：
+         * - 取代已停用的独立 erhai-auto-dfps.service；
+         * - 10 个 Reason 状态 (DISABLED/UNAVAILABLE/VRR_YIELD/PROFILE_LOCK/INPUT_MAX/PROBE_BOOST/TYPING/VIDEO_MATCH/HOLD/IDLE)；
+         * - 精准定时：INPUT_MAX 1300 ms、TYPING 1000 ms (>=59 Hz)、PROBE_BOOST 2500 ms、IDLE 1800 ms、降档冷却 2000 ms、静态 IDLE 停表零唤醒；
+         * - erhai-cabc-drr 监听 drrStateChanged (DSI-1)，按 1200 ms 确认 / 5000 ms 保持驱动 XN242 CABC (ui / video / off)。
+         */
+        attribute autoDfpsEnabled : Boolean = true;
+        attribute nativeKwinDrr : Boolean = true;
+        attribute inputMaxHoldMs : Integer = 1300;
+        attribute typingHoldMs : Integer = 1000;
+        attribute idleGraceMs : Integer = 1800;
+        attribute cabcDaemonUnit : String = "erhai-cabc-drr.service";
+        attribute cabcVideoConfirmMs : Integer = 1200;
+        attribute cabcVideoHoldMs : Integer = 5000;
     }
 
     part def ErhaiKdedAndPowerGuard {
-        doc /* Rust 守护进程 erhai-kded (ALS 自动背光) + tablet-power-guard (3 分钟电池自动 s2idle，AC 不休眠) */
+        doc /*
+         * erhai-kded.service (Rust, PowerGate 监控 ScreenSaver/login1/UPower/DRM dpms + ALS setBrightnessSilent)
+         * 与 tablet-lid-charge-guard.service (Rust, 3 态电源键、15 s 锁屏息屏、3 min 电池 s2idle、200 ms 霍尔翻盖)。
+         */
+        attribute alsDebounceMs : Integer = 300;
+        attribute lockScreenBlankSec : Integer = 15;
+        attribute batterySuspendDelaySec : Integer = 180;
     }
 
-    part def ErhaiThermalAndTunedPolicy {
-        doc /* erhai-thermal（/etc/erhai/thermal-model.json 闭环温控）+ tuned (erhai-balanced 锁 CPU 1785/1689 MHz)：尚未联动显示刷新率封顶 */
-        attribute thermalFpsCapLinked : Boolean = false;
+    part def ErhaiThermalAndInputBoostPolicy {
+        doc /*
+         * erhai-thermal.service (机身 NTC 闭环温控) + tuned-ppd (UPower.PowerProfiles 联动 KWin PROFILE_LOCK 与 CABC 旁路)
+         * + erhai-input-boost.service (P1-a, 384/1017 MHz 空闲底频，205-305 us 事件触发)。
+         * 仍待补齐：erhai-thermal 到 KWin DRR 刷新率上限的直连通道 (SR_POLICY_02)。
+         */
+        attribute inputBoostIdleFloorActive : Boolean = true;
+        attribute thermalToFpsCapLinked : Boolean = false;
     }
 
     part def UserspacePolicyLayer {
-        doc /* 第 2 层：Linux 用户态策略层（KWin Wayland + KScreen + erhai-kded/tablet-power-guard + erhai-thermal/tuned） */
-        part compositor : KwinWaylandCompositor;
-        part rateDirector : StaticDisplayModeControl;
-        part kdedPowerGuard : ErhaiKdedAndPowerGuard;
-        part thermalPower : ErhaiThermalAndTunedPolicy;
         port toDriver : UserspaceToDriverPort;
+
+        part compositor : KwinWaylandCompositor;
+        part rateDirector : KwinSeamlessDrrAndCabcPolicy;
+        part kdedPowerGuard : ErhaiKdedAndPowerGuard;
+        part thermalPower : ErhaiThermalAndInputBoostPolicy;
     }
 
-    /* ==================== Layer 3: Mainline drm/msm Kernel Driver ==================== */
-
-    part def DpuEncoderPhysVid {
-        doc /* 主线 drm/msm Video Mode 编码器（dpu_encoder_phys_vid，与 SDE sde_encoder_phys_vid 同源）：支持标准 modeset 与 VBlank，尚未支持无黑屏 Porch DFPS */
-        attribute dfpsMechanism : String = "seamless intra-family VFP fastset via DSI_TIMING_DB_MODE/FLUSH + INTF_VSYNC_PERIOD_F0 (P0-c 52a94dc77bbf); cross-family full modeset fallback";
-        attribute cestaHwSleepDisabled : Boolean = true;
-        port fromUserspace : ~UserspaceToDriverPort;
-        port toPower : PowerVotePort;
+    // =========================================================================
+    // 4. Layer 3: 内核显示驱动层 (Kernel Display Driver Layer)
+    // =========================================================================
+    part def DpuEncoderAndSeamlessBridge {
+        doc /*
+         * DPU CRTC/Encoder (dpu_crtc_check_seamless_mode_switch, dpu_encoder_phys_vid_seamless_mode_update)
+         * 与 mainline 风格 drm_bridge/drm_panel 无缝协商链 (1f684362ba8c / e03cabde9c94)：
+         * 在 atomic_check 清除 mode_changed 绕过全量 modeset，kickoff 时通过 hw_intf->ops.update_timing()
+         * 与 programmable_fetch_config() 双缓冲写入新 H/V Porch，并在 commit_done 解除双缓冲锁定。
+         */
+        attribute dfpsMechanism : String = "Mainline drm_bridge/panel + DPU/DSI double-buffered H/V Porch fastset";
+        attribute bypassesAllowModeset : Boolean = true;
     }
 
-    part def DpuCorePerfAndDpu12 {
-        doc /* 主线 DPU 12.0 (2-LM/2-DSC) 与 dpu_core_perf：mdp_opp_table 封顶 575 MHz 致 144 Hz (635.96 MHz) 被裁；dpu_plane.c vtotal*fps 缺陷锁死 Family A avg_bw=5.98 GB/s */
-        attribute dpuHardwareRev : String = "DPU12 (0xc0000000)";
-        attribute displayTopology : String = "2-LM / 2-DSC / 2-INTF (no 4-LM Quad-Pipe)";
-        attribute measuredMdpClkHz : Integer = 575000000;
-        attribute mdpMaxOppMHz : Integer = 575;
-        attribute mode144HzStatus : String = "Filtered by dpu_crtc_mode_valid (MODE_CLOCK_HIGH: 635.96 > 575 MHz)";
-        attribute bwFormulaDefect : String = "dpu_plane.c:140 uses vtotal*fps for avg_bw (P0-b target)";
-        attribute uidleSupported : Boolean = false;
-        attribute llccPerfUpdateSupported : Boolean = false;
+    part def DpuCorePerfAndVigPipeline {
+        doc /*
+         * DPU12 核心性能与 ViG 覆盖管线 (erhai-daily-20261231)：
+         * - 性能/带宽 (d3bacf09a575 / 7e52b6996f1b / d5374eb4a7f5 / e78b5ea6c9ef / 4bdbe20e18ec / 2f0e503e3bdb)：
+         *   atomic_check 按需计算、32-bit 溢出修复、AB (1.20x) 与每管线 IB (floor 800 MB/s) 分离、
+         *   2-LM mode_clk 减半 (540.96 / 378.5 MHz)、7 档 OPP 至 660 MHz TURBO、disp_cc_mdss_mdp_clk clk_branch2_ops 门控；
+         * - ViG 零拷贝 (6f34bd08fdda / 1b21166c5690 / aefd4f44390a / 22d4d980c441)：
+         *   COLOR_ENCODING/RANGE (BT.601/709, Limited/Full)、QSEED4 v3.4 (H=7/V=3 预载与连续相位)、
+         *   SSPP_SW_PIX_EXT_C3_TB 修复与虚拟平面不可见 SSPP 清理。
+         */
+        attribute topology : String = "2-LM / 2-DSC / 2-INTF";
+        attribute maxMdpOppMHz : Integer = 660;
+        attribute clkInefficiencyFactor : Integer = 105;
+        attribute bwInefficiencyFactor : Integer = 120;
+        attribute minDramIbKbps : Integer = 800000;
+        attribute qseed4PreloadH : Integer = 7;
+        attribute qseed4PreloadV : Integer = 3;
     }
 
     part def DualDsiHostAndPhy {
-        doc /* 主线双路 4-lane MIPI-DSI 控制器（ae94000.dsi / ae96000.dsi，byte0=170.32 MHz, bitclk=1.3626 GHz, DSC 1.2） */
-        attribute dsiBitclkHz : Integer = 1362596336;
-        port toPanel : DsiLinkPort;
+        doc /*
+         * 双 DSI 6G (>=v2.2.1) 主从绑定宿主与 PHY (9756501d5245)：
+         * 恒定单 PLL bitclk=1,362,553,947 Hz (pclk_tol=1000 Hz)，无缝切换时按主->从顺序写
+         * REG_DSI_TIMING_DB_MODE (0x1e8) -> 6 组时序寄存器 -> REG_DSI_TIMING_FLUSH (0x1e4)，
+         * 失败时 70 ms 超时回滚恢复 prev_mode。
+         */
+        attribute dsi6gDoubleBuffer : Boolean = true;
+        attribute timingDbModeOffset : String = "0x1e8";
+        attribute timingFlushOffset : String = "0x1e4";
+        attribute pclkTolHz : Integer = 1000;
     }
 
     part def PanelNt36536Driver {
-        doc /* 主线面板驱动 panel-novatek-nt36536（csot,xn242）：P0-a 分支 c55e0efd5068 已补全 7 档并实机 0 underrun 验证 6 档；暂未暴露 CABC */
-        port toBacklight : BacklightControlPort;
+        doc /*
+         * drivers/gpu/drm/panel/panel-novatek-nt36536.c (7706b66af52e / fa6836044bab / e0b65e9f8d19)：
+         * 暴露 csot,xn242 6 档单 PLL 时序 (120/60/30 + 90/50/48 Hz, 120 Hz 首选)、
+         * csot_xn242_can_seamless_mode_switch() 与 cabc_mode / cabc_available_modes sysfs 接口。
+         */
+        attribute exposedModeCount : Integer = 6;
+        attribute preferredModeHz : Integer = 120;
+        attribute hasCabcSysfs : Boolean = true;
     }
 
     part def KernelDisplayDriverLayer {
-        doc /* 第 3 层：Linux 主线内核显示驱动层（7.4.0-rc2-erhai-dev drm/msm + panel-novatek-nt36536） */
-        part encoderVid : DpuEncoderPhysVid;
-        part corePerfDpu : DpuCorePerfAndDpu12;
-        part dualDsiPhy : DualDsiHostAndPhy;
-        part panelDrv : PanelNt36536Driver;
         port fromUserspace : ~UserspaceToDriverPort;
         port toPanel : DsiLinkPort;
         port toBacklight : BacklightControlPort;
         port toPower : PowerVotePort;
+
+        part encoderVid : DpuEncoderAndSeamlessBridge;
+        part corePerfDpu : DpuCorePerfAndVigPipeline;
+        part dualDsiPhy : DualDsiHostAndPhy;
+        part panelDrv : PanelNt36536Driver;
     }
 
-    /* ==================== Layer 1: Panel Hardware (Identical Physical Baseline) ==================== */
-
+    // =========================================================================
+    // 5. Layer 1: 面板与背光硬件层 (Panel Hardware Layer)
+    // =========================================================================
     part def Xn242VideoModeDdic {
-        doc /* 同一块物理面板 CSOT XN242_P_D_A0024_vid（DSI Video Mode, 无片上 GRAM, 3392x2400, DSC 1.2 8bpp） */
-        attribute panelName : String = "csot,xn242 / novatek,nt36536";
-        attribute hasOnChipGram : Boolean = false;
-        port fromDsi : ~DsiLinkPort;
+        doc /* CSOT XN242 (NT36536) 3392x2400 13.2" LCD DDIC：支持恒定 bitclk H/V Porch 无缝切换与 4 档硬件 CABC (0x55) PWM 调制输出。 */
+        attribute resolution : String = "3392x2400";
+        attribute dscRatio : String = "3:1 (8 bpp)";
+        attribute hardwareCabcModes : String = "off | ui | still | video";
     }
 
     part def Ktz8868BacklightIc {
-        doc /* 同一颗物理外部背光 IC KTZ8868（0–2047 级，Linux 标准 backlight 子系统驱动） */
-        port fromBlCtrl : ~BacklightControlPort;
+        doc /* 双 KTZ8868 I2C 背光驱动 IC (BL_CFG1=0xB3 I2C x PWM 混合调光)：cabc=video 下 PWM2DIG 由 2047 降至 ~1897-1900 实现背光节能。 */
+        attribute blMaxLevel : Integer = 2047;
+        attribute cabcVideoPwm2DigTyp : Integer = 1897;
     }
 
     part def PanelHardwareLayer {
-        doc /* 第 1 层：物理显示面板层（与 Android 硬件 100% 相同） */
-        part ddic : Xn242VideoModeDdic;
-        part backlightIc : Ktz8868BacklightIc;
         port fromDsi : ~DsiLinkPort;
         port fromBlCtrl : ~BacklightControlPort;
+
+        part ddic : Xn242VideoModeDdic;
+        part backlightIc : Ktz8868BacklightIc;
     }
 
-    /* ==================== Layer 4: SoC Power & Interconnect ==================== */
-
+    // =========================================================================
+    // 6. Layer 4: SoC 功耗、时钟与互联层 (SoC Power & Interconnect Layer)
+    // =========================================================================
     part def IccAndRpmhVoter {
-        doc /* 主线 qcom ICC (qnm_mdp -> qnm_mnoc_hf -> llcc_mc -> ebi) 与 RPMh 投票聚合器：P0-a 实测 5.98 / 4.18 GB/s 均未击穿 1708 MHz 地板 */
-        port fromDriver : ~PowerVotePort;
-        port toDdr : RpmhToDdrPort;
+        doc /*
+         * RPMh Interconnect 聚合投票器：
+         * - qnm_mdp：按实际帧率投出 AB (1.21-4.84 GB/s) 与每管线 IB；
+         * - qnm_video_mvp / video-mem (Iris VPU 3.5)：10cb21b3b86d/6b17a38d8c6b 动态 FPS 投票 + 3df9589c3b1e 固件启动后立即释放 15 GB/s 引导投票至 1 MB/s。
+         */
+        attribute qnmMdpIdle30HzAvgBwGBps : Real = 1.21;
+        attribute irisBootBwRestored : Boolean = true;
     }
 
-    part def MdssGdscDomain {
-        doc /* MDSS/DPU GDSC 电源域（pm_runtime 在 DPMS 熄屏与 s2idle 正常断电；主线暂缺显示 LLCC 动态切片调优） */
+    part def MdssGdscAndSmmuDomain {
+        doc /*
+         * MDSS GDSC、DISPCC 与 SMMU 电源域：
+         * - disp_cc_mdss_mdp_clk (0x8010) 切为 clk_branch2_ops，息屏 enable_count=0 允许 mdss_gdsc 彻底塌陷；
+         * - iommu/arm-smmu (d1e1548e7fee) runtime suspend 执行 clk_bulk_disable_unprepare()，释放 gpucc 使 MX/CX 轨进入 off-0 (0)。
+         */
+        attribute mdpClkOps : String = "clk_branch2_ops";
+        attribute armSmmuUnprepareOnSuspend : Boolean = true;
     }
 
     part def Lpddr5xController {
-        doc /* LPDDR5X 内存控制器（P0-a 实测全 6 档亮屏 1708 MHz 占比 68.6%-98.8%；s2idle 达 99.97% 0xd4） */
-        port fromRpmh : ~RpmhToDdrPort;
+        doc /* LPDDR5X 内存控制器：亮屏随 AB/IB 缩放至 200/547/1353/1708 MHz，息屏及 s2idle 下 DDR LPM 0xd4 驻留率 99.97% (Wi-Fi 活跃时 WCN7850 PCIe 可维持 1708 MHz 底频)。 */
+        attribute s2idleLpmResidencyPct : Real = 99.97;
+        attribute knownWifiPcieFloorMHz : Integer = 1708;
     }
 
     part def SocPowerInterconnectLayer {
-        doc /* 第 4 层：SoC 电源与互联投票层（主线 qcom ICC / RPMh / MDSS GDSC / LPDDR5X） */
-        part iccRpmh : IccAndRpmhVoter;
-        part mdssGdsc : MdssGdscDomain;
-        part ddrCtrl : Lpddr5xController;
         port fromDriver : ~PowerVotePort;
+
+        part iccRpmh : IccAndRpmhVoter {
+            port toDdr : RpmhToDdrPort;
+        }
+        part mdssGdsc : MdssGdscAndSmmuDomain;
+        part ddrCtrl : Lpddr5xController {
+            port fromRpmh : ~RpmhToDdrPort;
+        }
     }
 
-    /* ==================== System Architecture & Connections ==================== */
-
+    // =========================================================================
+    // 7. 顶层装配体、跨层连线 (5 条) 与 14 项需求分配 (与 Android 模型 1:1 对齐)
+    // =========================================================================
     part linuxDisplayPowerArchitecture {
         part userspacePolicy : UserspacePolicyLayer;
         part kernelDriver : KernelDisplayDriverLayer;
         part panelHw : PanelHardwareLayer;
         part socPower : SocPowerInterconnectLayer;
 
-        /* 顶层四层共轭端口互联（与 Android 模型拓扑 100% 对齐） */
         connect userspacePolicy.toDriver to kernelDriver.fromUserspace;
         connect kernelDriver.toPanel to panelHw.fromDsi;
         connect kernelDriver.toBacklight to panelHw.fromBlCtrl;
         connect kernelDriver.toPower to socPower.fromDriver;
-
-        /* 内部端口直连 */
         connect socPower.iccRpmh.toDdr to socPower.ddrCtrl.fromRpmh;
-
-        /* ==================== Requirement Allocations (satisfy — 与 Android 对齐分配对象) ==================== */
 
         satisfy requirement srPanel01 : SR_PANEL_01_DualDsiVideoModeDsc by panelHw.ddic;
         satisfy requirement srPanel02 : SR_PANEL_02_ConstantBitclkHvPorchDfps by panelHw.ddic;
@@ -239,7 +305,7 @@ package LinuxDisplayPowerArchitecture {
 
         satisfy requirement srDrv01 : SR_DRV_01_ImmediateHvPorchUpdate by kernelDriver.encoderVid;
         satisfy requirement srDrv02 : SR_DRV_02_DynamicCorePerfBwAndClk by kernelDriver.corePerfDpu;
-        satisfy requirement srDrv03 : SR_DRV_03_CestaHwSleepDisabledGuard by kernelDriver.encoderVid;
+        satisfy requirement srDrv03 : SR_DRV_03_CestaHwSleepDisabledGuard by kernelDriver.dualDsiPhy;
         satisfy requirement srDrv04 : SR_DRV_04_OplusPanelFeatureSysfsBridge by kernelDriver.panelDrv;
 
         satisfy requirement srPower01 : SR_POWER_01_ScaledIccBwByRefreshRate by socPower.iccRpmh;
@@ -247,20 +313,21 @@ package LinuxDisplayPowerArchitecture {
         satisfy requirement srPower03 : SR_POWER_03_SuspendDdrLpmResidency by socPower.ddrCtrl;
     }
 
-    /* ==================== Spec42 Views ==================== */
-
+    // =========================================================================
+    // 8. Spec42 视图 (GeneralView / InterconnectionView / GridView)
+    // =========================================================================
     view architectureStructure : GeneralView {
-        doc /* Linux 主线四层显示电源架构与需求分配总览图 */
-        expose LinuxDisplayPowerArchitecture::**;
+        doc /* 架构结构视图：4 层组件分解 (erhai-daily-20261231 + KWin 6.6.7+erhai6)。 */
+        expose linuxDisplayPowerArchitecture::**;
     }
 
     view architectureInterconnection : InterconnectionView {
-        doc /* Linux 主线四层共轭端口互联拓扑图 (ICD / IBD) */
-        expose LinuxDisplayPowerArchitecture::linuxDisplayPowerArchitecture::**;
+        doc /* 接口互联视图：5 条跨层数据流、控制流、背光流与功耗投票连线。 */
+        expose linuxDisplayPowerArchitecture::**;
     }
 
     view allocationMatrix : GridView {
-        doc /* Linux 架构组件与子系统需求 satisfy 分配矩阵 */
-        expose LinuxDisplayPowerArchitecture::linuxDisplayPowerArchitecture::**;
+        doc /* 需求分配矩阵：14 项分层系统需求到日常内核与用户态部件的映射。 */
+        expose linuxDisplayPowerArchitecture::**;
     }
 }

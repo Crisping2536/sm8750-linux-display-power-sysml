@@ -1,6 +1,7 @@
 {
   "name": "sm8750-linux-display-power-sysml",
-  "version": "0.2.0",
+  "version": "1.0.0",
+  "description": "SysML v2 (Spec42) model of OnePlus Pad 2 Pro (OPD2413 / SM8750) Ubuntu 26.04 daily kernel (erhai-daily-20261231) drm/msm + KWin 6.6.7+erhai6 native Seamless DRR, hardware ViG NV12 underlay, CABC, and SoC display power management, aligned 1:1 with Android SDE model.",
   "usage": [
     {
       "resource": "https://www.omg.org/spec/KerML/20250201/Data-Type-Library.kpar",
